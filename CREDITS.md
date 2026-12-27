@@ -1,0 +1,9 @@
+# Credits
+
+- City outlines: Overture Maps Foundation, © OpenStreetMap contributors (ODbL).
+- Painting of Le Morne: made with FLUX.2 klein 4B from the photograph "Aerial view of the village of Le Morne, Mauritius" by dronepicr, [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/), via Wikimedia Commons. Changed from a photograph into a dusk oil painting.
+- Suit and figure: generated with FLUX.2 klein 4B (Apache 2.0). It is not a photograph of a real person.
+- Typeface: Archivo by Omnibus-Type (SIL Open Font License).
+- Studied for shape and colour, not included: photographs of Merdeka 118 by DvTor8303 (CC0) and others on Wikimedia Commons.
+
+The buildings are recognisable places in Kuala Lumpur. Their owners have no part in this project. The light shows on them are fiction.

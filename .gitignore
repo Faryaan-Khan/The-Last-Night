@@ -1,0 +1,10 @@
+node_modules
+dist
+__pycache__
+tools/blender/*.exr
+tools/blender/*.parquet
+tools/blender/*.oso
+tools/blender/*.npy
+tools/blender/*.blend*
+tools/blender/*.png
+tools/blender/*.jpg
