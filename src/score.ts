@@ -87,9 +87,10 @@ export class Score {
     const away = ss(.35, 1.25, Math.abs(az)) * ss(.55, .72, s), still = ss(.62, .84, s), gap = ss(.425, .444, s) * (1 - ss(.4545, .4555, s)); // and the held breath before midnight
     set(this.sky.gain, mix(1, .30, away) * mix(1, .22, still)); set(this.glass.frequency, mix(9000, 900, away) * mix(1, .55, still));
     this.space.look(dir); const turn = (t - this.t0) * .42; this.orbit.forEach((p, i) => p.at([Math.cos(turn + i * Math.PI), .15 * Math.sin(turn * .7), Math.sin(turn + i * Math.PI)]));
-    // rain is drops on the panes: all round you at the glass, gone a few steps into the room. Only its level and its width change, never the recording,
-    // and the last of it slips away under the music, so there is no moment where it stops
-    const gap2 = Math.max(.2, Math.min(eye[2], eye[0] + 8)), near = Math.pow(1 - ss(.7, 5, gap2), 1.6) * (1 - ss(.30, .42, s)); set(this.g.rain.gain, .26 * near, .16); if (near > .002) this.drops.forEach((p, i) => { const w = .55 + .45 * near; p.at([(i ? 1 : -1) * w, 0, -.3 - (1 - near) * .7], .16); });
+    // rain is drops on the panes. It loses four and a half decibels each time the distance to the nearest glass doubles, the way a wall of small sounds does,
+    // and draws together towards the window as you leave it. With your back to it, at the painting, only a trace is left. The recording itself never changes
+    const far = Math.log2(Math.max(1, Math.min(eye[2], eye[0] + 8))), wide = 1 - .45 * ss(0, 2.8, far); set(this.g.rain.gain, .26 * Math.pow(10, -(4.5 * far + 15 * still) / 20) * (1 - .9 * gap), .16); set(this.wet.frequency, mix(4800, 3200, ss(0, 2.8, far)), .16);
+    this.drops.forEach((p, i) => p.at([(i ? 1 : -1) * wide, 0, -.3 - (1 - wide) * 1.2], .16));
     set(this.g.drone.gain, (.30 + .34 * ss(.05, .34, s)) * mix(1, .10, still) * (1 - .97 * gap), gap > 0 ? .05 : .12);
     // the pulse builds until the countdown takes over, and starts again on the first beat of the new year
     set(this.g.pulse.gain, .60 * ss(.16, .32, s) * (1 - ss(.335, .352, s)) + .5 * ss(.4555, .47, s) * (1 - ss(.60, .72, s)));

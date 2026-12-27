@@ -7,17 +7,17 @@ type Spot = { lon: number; lat: number; far: number; wide: number };
 export class Drones {
   mesh: THREE.Points; u: Record<string, THREE.IUniform>; private g = new THREE.BufferGeometry(); private seed = 11;
   constructor(depth: { value: THREE.Texture | null }, uT: THREE.IUniform) {
-    this.u = { tDepth: depth, uF: view, uAll: { value: FULL }, uT, uM: { value: new THREE.Vector4() }, uPx: { value: 1 }, uGo: { value: 0 } };
+    this.u = { tDepth: depth, uF: view, uAll: { value: FULL }, uT, uM: { value: new THREE.Vector4() }, uPx: { value: 1 }, uEven: { value: 0 }, uGo: { value: 0 } };
     const r = new Float32Array(N * 3); for (let i = 0; i < N * 3; i++) r[i] = this.rnd(); this.g.setAttribute('rnd', new THREE.BufferAttribute(r, 3));
     for (const k of ['position', 'pB', 'pC', 'pD', 'cB', 'cC', 'cD']) this.g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(N * 3), 3));
     this.mesh = new THREE.Points(this.g, new THREE.ShaderMaterial({ uniforms: this.u, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute vec3 rnd,pB,pC,pD,cB,cC,cD;uniform vec4 uF,uAll,uM;uniform float uT,uPx,uGo;varying vec3 c,vD;${TO_VIEW}
+      vertexShader: `attribute vec3 rnd,pB,pC,pD,cB,cC,cD;uniform vec4 uF,uAll,uM;uniform float uT,uPx,uGo,uEven;varying vec3 c,vD;${TO_VIEW}
       float step2(float m){float x=clamp(m*1.7-rnd.x*.7,0.,1.);return x*x*x*(x*(x*6.-15.)+10.);}
       void main(){
         float a=step2(uM.x),b=step2(uM.y),d=step2(uM.z);vec3 p=mix(position,pB,a);p=mix(p,pC,b);p=mix(p,pD,d);
         float mid=a*(1.-a)+b*(1.-b)+d*(1.-d);p+=(rnd-.5)*vec3(26.,18.,40.)*mid*4.;p+=vec3(sin(uT*.7+rnd.x*40.),sin(uT*.9+rnd.y*40.),0.)*.35;
         c=mix(mix(mix(vec3(1.,.25,.12)*.5,cB,a),cC,b),cD,d);float dark=max(c.r,max(c.g,c.b));c*=(.85+.3*sin(uT*2.+rnd.z*30.))*(1.-mid*1.6)*uGo;
-        vec2 q=lonlat(p);float L=length(p),px=(uF.y-uF.x)*uPx;float z=max(${phone ? 1.3 : 1.45}/L/px,1.8);c*=${phone ? ".78" : ".80"}*min(1.,1.3/L/px);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),L);gl_Position=dark<.01?vec4(2.,2.,2.,1.):onView(q,uF);gl_PointSize=z*2.2;}`,
+        vec2 q=lonlat(p);float L=length(p),px=(uF.y-uF.x)*uPx;float z0=${phone ? 1.3 : 1.45}/L/px,z=max(z0,1.8);c*=${phone ? ".78" : ".80"}*mix(min(1.,1.3/L/px),z0*z0/(z*z),uEven);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),L);gl_Position=dark<.01?vec4(2.,2.,2.,1.):onView(q,uF);gl_PointSize=z*2.2;}`,
       fragmentShader: `uniform sampler2D tDepth;varying vec3 c,vD;${DEPTH}void main(){if(metres(texture2D(tDepth,vD.xy).r)<vD.z)discard;float r=length(gl_PointCoord-.5)*2.;float g=smoothstep(.50,.15,r)+.16*exp(-r*r*5.)*step(r,1.);gl_FragColor=vec4(c*g*2.6,1.);}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
   }

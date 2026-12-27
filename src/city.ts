@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { D2R, DEPTH, FULL, HASH, TO_VIEW, WALL, clamp, phone, view } from './shared';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
+import { D2R, DEPTH, FULL, HASH, TO_VIEW, WALL, clamp, phone, still, view } from './shared';
 import type { Fireworks } from './fireworks';
 import { Drones } from './drones';
 import { Facades } from './facades';
@@ -25,7 +26,7 @@ export class City {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera();
   depth: { value: THREE.Texture | null } = { value: null }; ids = { value: null as THREE.Texture | null };
   target: THREE.WebGLRenderTarget; facades: Facades; drones: Drones;
-  plate = { tPlate: { value: null as THREE.Texture | null }, tShow: { value: null as THREE.Texture | null }, tGlow: { value: null as THREE.Texture | null }, tFlash: { value: null as THREE.Texture | null }, tSky: { value: null as THREE.Texture | null }, tDepth: this.depth,
+  plate = { tPlate: { value: null as THREE.Texture | null }, tShow: { value: null as THREE.Texture | null }, tGlow: { value: null as THREE.Texture | null }, tFlash: { value: null as THREE.Texture | null }, tSky: { value: null as THREE.Texture | null }, tDepth: this.depth, tAir: { value: null as THREE.Texture | null },
     uF: view, uAll: { value: FULL }, uT: { value: 0 }, uShow: { value: 1 }, uParty: { value: 0 }, uL: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uSmoke: { value: new THREE.Vector3() }, uAt: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] } };
   walls: { u: Record<string, THREE.IUniform>; tex: THREE.CanvasTexture; c: HTMLCanvasElement; wall: Wall }[] = [];
   private digits = document.createElement('canvas'); private digitTex = new THREE.CanvasTexture(this.digits);
@@ -35,7 +36,7 @@ export class City {
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false }); this.target.texture.anisotropy = 4;
     const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.plate, depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 q;uniform vec4 uF;void main(){q=mix(uF.xz,uF.yw,uv);gl_Position=vec4(position.xy,0.,1.);}`,
-      fragmentShader: `varying vec2 q;uniform sampler2D tPlate,tShow,tGlow,tFlash,tDepth,tSky;uniform float uT,uShow,uParty;uniform vec3 uL[3],uSmoke;uniform vec2 uAt[3];uniform vec4 uAll;${HASH}${DEPTH}
+      fragmentShader: `varying vec2 q;uniform sampler2D tPlate,tShow,tGlow,tFlash,tDepth,tSky,tAir;uniform float uT,uShow,uParty;uniform vec3 uL[3],uSmoke;uniform vec2 uAt[3];uniform vec4 uAll;${HASH}${DEPTH}
       vec3 ramp(vec3 a,vec3 b,vec3 c,float x){return x<.5?mix(a,b,smoothstep(0.,1.,x*2.)):mix(b,c,smoothstep(0.,1.,x*2.-1.));}
       // celebration colours, after photographs of the real towers
       vec3 lights(float lon,float v,float near){
@@ -59,12 +60,12 @@ export class City {
         vec2 s=texture2D(tShow,u).rg;s*=s;float m=s.x*2.;if(m>.0015)c+=lights(q.x,clamp(s.y/max(s.x,1e-4),0.,1.),1.)*m*uShow*1.5;
         vec2 e=vec2(1./512.,1./253.);vec2 w=(texture2D(tGlow,u+e*vec2(.5,.5)).rg+texture2D(tGlow,u+e*vec2(-.5,.5)).rg+texture2D(tGlow,u+e*vec2(.5,-.5)).rg+texture2D(tGlow,u-e*.5).rg)*.25;w*=w;if(w.x>1e-4){float gv=clamp(w.y/w.x,0.,1.),e2=smoothstep(${(-21.5 * D2R).toFixed(4)},${(-17 * D2R).toFixed(4)},q.x),e1=smoothstep(${(-54 * D2R).toFixed(4)},${(-50 * D2R).toFixed(4)},q.x);vec3 gl=mix(mix(vec3(1.,.62,.26),lights(${(-60 * D2R).toFixed(4)},gv,0.),smoothstep(.62,.40,gv)*.7),lights(${(-30 * D2R).toFixed(4)},gv,0.),e1);gl=mix(gl,lights(max(q.x,${(-19.9 * D2R).toFixed(4)}),gv,0.),e2);c+=gl*w.x*uShow*.34*(1.-.7*smoothstep(.0,.03,m));}
         vec3 f=texture2D(tFlash,u).rgb;f*=f;c+=(f.r*uL[0]+f.g*uL[1]+f.b*uL[2])*.085*(1.-sky);
-        if(sky>.5){ // cloud base and drifting smoke, lit from inside by the shells
-          float cl=.42+.75*smoothstep(.22,.85,cloud(vec2(q.x*3.2+uT*.004,q.y*7.)));
+        if(sky>.5){vec4 air4=texture2D(tAir,u); // cloud base and drifting smoke, lit from inside by the shells
+          float cl=.42+.75*smoothstep(.22,.85,air4.x);
           for(int i=0;i<3;i++){vec2 o=q-uAt[i];float big=i==2?.55:1.;float a=exp(-dot(o,o)/(.05*big));c+=uL[i]*a*cl*.018*big;
-            vec2 p=o*vec2(9.,11.)/big;p.x-=uT*.05;float sm=cloud(p*1.1+vec2(0.,uT*.03)+float(i)*9.);sm=smoothstep(.40,.84,sm)*exp(-dot(o,o)/(.040*big*big))*uSmoke[i];c=mix(c,vec3(.020,.017,.017)+uL[i]*.055*(.4+sm),sm*.8);}
+            float sm=smoothstep(.40,.84,air4[i+1])*exp(-dot(o,o)/(.040*big*big))*uSmoke[i];c=mix(c,vec3(.020,.017,.017)+uL[i]*.055*(.4+sm),sm*.8);}
         }
-        for(int i=0;i<2;i++){vec2 o=q-(i==0?vec2(-.0670,.335):vec2(.0698,.350));if(o.y>0.){float w=.010+o.y*.085,x=o.x/w;c+=mix(vec3(.55,.80,1.),vec3(1.,.72,.40),.35)*exp(-x*x*1.6)*exp(-o.y*5.5)*(.7+.6*vn(vec2(q.x*30.,q.y*22.-uT*.2)))*.045*sky*(uShow+uParty);}}
+        for(int i=0;i<2;i++){vec2 o=q-(i==0?vec2(-.0670,.335):vec2(.0698,.350));float w=.010+o.y*.085,x=o.x/w;if(o.y>0.&&x*x<6.){c+=mix(vec3(.55,.80,1.),vec3(1.,.72,.40),.35)*exp(-x*x*1.6)*exp(-o.y*5.5)*(.7+.6*vn(vec2(q.x*30.,q.y*22.-uT*.2)))*.045*sky*(uShow+uParty);}}
         gl_FragColor=vec4(c,1.);}` }));
     back.frustumCulled = false; back.renderOrder = -1; this.scene.add(back);
     for (const wall of WALLS as Wall[]) this.addWall(wall); this.facades = new Facades(this.ids, this.plate.uT, shells); this.drones = new Drones(depth, this.plate.uT); this.scene.add(this.facades.mesh, shells.mesh, this.drones.mesh);
@@ -124,13 +125,36 @@ export class City {
 
   /** The whole horizon, small, for things in the room that mirror more of it than the camera sees. */
   readonly wide = new THREE.WebGLRenderTarget(phone ? 512 : 896, phone ? 256 : 448, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
-  around(R: THREE.WebGLRenderer) { const keep = this.target, seen = view.value.clone(), px = this.drones.u.uPx.value; this.target = this.wide; this.shells.texel(1 / this.wide.width); this.drones.u.uPx.value = 1 / this.wide.width; this.render(R, null, null, true); this.target = keep; view.value.copy(seen); this.shells.texel(1 / keep.width); this.drones.u.uPx.value = px; }
+  around(R: THREE.WebGLRenderer) { const keep = this.target, seen = view.value.clone(), px = this.drones.u.uPx.value; this.target = this.wide; this.shells.texel(1 / this.wide.width, true); this.drones.u.uPx.value = 1 / this.wide.width; this.drones.u.uEven.value = 1; this.render(R, null, null, true); this.target = keep; view.value.copy(seen); this.shells.texel(1 / keep.width); this.drones.u.uPx.value = px; this.drones.u.uEven.value = 0; }
 
   size(w: number, h: number) { if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h); }
 
+  // Cloud and smoke are soft and drift slowly, but cost more than all the rest of the sky. They are drawn into a picture of their own, a third as fine and every third frame.
+  private air = new THREE.WebGLRenderTarget(phone ? 960 : 1536, phone ? 474 : 758, { type: THREE.HalfFloatType, depthBuffer: false }); private beat = 0;
+  private airQuad = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { uT: this.plate.uT, uAt: this.plate.uAt, uF: { value: FULL } }, depthTest: false, depthWrite: false, vertexShader: `varying vec2 q;uniform vec4 uF;void main(){q=mix(uF.xz,uF.yw,uv);gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `varying vec2 q;uniform float uT;uniform vec2 uAt[3];${HASH}
+    void main(){if(q.y<-.16){gl_FragColor=vec4(0.);return;}vec4 a=vec4(cloud(vec2(q.x*3.2+uT*.004,q.y*7.)),0.,0.,0.);
+      for(int i=0;i<3;i++){vec2 o=q-uAt[i];float big=i==2?.55:1.;if(dot(o,o)>.28*big*big)continue;vec2 p=o*vec2(9.,11.)/big;p.x-=uT*.05;a[i+1]=cloud(p*1.1+vec2(0.,uT*.03)+float(i)*9.);}gl_FragColor=a;}` }));
+  // The small picture of the whole horizon, laid under the sharp one where nobody looks through the glass directly
+  private under = new FullScreenQuad(new THREE.ShaderMaterial({ uniforms: { t: { value: this.wide.texture }, uF: view, uAll: { value: FULL } }, depthTest: false, depthWrite: false, vertexShader: `varying vec2 a;uniform vec4 uF,uAll;void main(){vec2 q=mix(uF.xz,uF.yw,uv);a=(q-uAll.xz)/(uAll.yw-uAll.xz);gl_Position=vec4(position.xy,0.,1.);}`, fragmentShader: `varying vec2 a;uniform sampler2D t;void main(){gl_FragColor=vec4(textureLod(t,a,0.).rgb,1.);}` }));
+  private need = new THREE.Vector4(); private ray = new THREE.Vector3();
+
+  /**
+   * The stretch of horizon the camera sees through the two glass walls: west, east, down, up. Rays through a grid of picture points,
+   * widened by more than one cell so nothing at an edge is missed. `bar` is the share of the picture's height under each black bar.
+   */
+  private seen(cam: THREE.PerspectiveCamera, bar: number) {
+    const n = this.need.set(9, -9, 9, -9), p = cam.position, r = this.ray, ty = Math.tan(cam.fov * D2R / 2), tx = ty * cam.aspect, X = 40, Y = 20;
+    for (let j = 0; j <= Y; j++) for (let i = 0; i <= X; i++) {
+      r.set((i / X * 2 - 1) * tx, (j / Y * 2 - 1) * ty * (1 - 2 * bar), -1).applyQuaternion(cam.quaternion); const a = r.z < 0 ? -p.z / r.z : 1e9, b = r.x < 0 ? (-8 - p.x) / r.x : 1e9, k = Math.min(a, b); if (k > 1e8) continue;
+      const y = p.y + r.y * k; if (y < -.1 || y > 5.1) continue; const lon = Math.atan2(r.x, -r.z), lat = Math.asin(r.y / r.length()); n.x = Math.min(n.x, lon); n.y = Math.max(n.y, lon); n.z = Math.min(n.z, lat); n.w = Math.max(n.w, lat);
+    }
+    const m = 1.6 * Math.max(2 * tx / X, 2 * ty / Y); if (n.x > n.y) return false; n.x -= m; n.y += m; n.z -= m; n.w += m; return true;
+  }
+
   /** Draw only the stretch of horizon the camera can see, plus room for the drops to bend it. */
-  render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera | null, dir: THREE.Vector3 | null, all = false) {
-    if (all || !cam || !dir) view.value.copy(FULL); else {
+  render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera | null, dir: THREE.Vector3 | null, all = false, bar = 0) {
+    const whole = all || !cam || !dir; if (whole) view.value.copy(FULL); else {
       // square picture dots, so lights stay round, and no rows spent on sky nobody sees; the polished floor needs the same height upwards as the eye looks down
       const F = FULL, ratio = this.target.height / this.target.width, room = (phone ? 7 : 11) * D2R, yaw = Math.atan2(dir.x, -dir.z), pitch = Math.asin(clamp(dir.y, -1, 1)), tall = cam.fov * D2R / 2;
       const top = tall + Math.abs(pitch) + room, low = tall - pitch + room, wide = Math.max(2 * (Math.atan(Math.tan(tall) * cam.aspect) + room), (top + low) / ratio), high = Math.min(F.w - F.z, wide * ratio), half = wide / 2;
@@ -138,7 +162,15 @@ export class City {
       const c = clamp((top - low) / 2 - high / 2, F.z, F.w - high); view.value.set(a, b, c, c + high);
     }
     this.shells.light.forEach((v, i) => this.plate.uL.value[i].copy(v)); this.plate.uSmoke.value.fromArray(this.shells.smoke);
-    R.setRenderTarget(this.target); R.render(this.scene, this.cam); R.setRenderTarget(null);
+    if (still || whole || this.beat++ % 3 === 0) { R.setRenderTarget(this.air); this.airQuad.render(R); this.plate.tAir.value = this.air.texture; }
+    if (whole) { R.setRenderTarget(this.target); R.render(this.scene, this.cam); R.setRenderTarget(null); return; }
+    // everywhere the small picture first, then the sharp one inside the part that shows. What lies outside is only ever read blurred: in the drops, the frames and the glow
+    const T = this.target, auto = R.autoClear, V = view.value, shows = this.seen(cam!, bar); R.autoClear = false; T.texture.generateMipmaps = !shows; R.setRenderTarget(T); this.under.render(R); T.texture.generateMipmaps = true;
+    if (shows) {
+      const N = this.need, px = (v: number, lo: number, hi: number, n: number, up: boolean) => clamp((up ? Math.ceil : Math.floor)((v - lo) / (hi - lo) * n), 0, n), x0 = px(N.x, V.x, V.y, T.width, false), x1 = px(N.y, V.x, V.y, T.width, true), y0 = px(N.z, V.z, V.w, T.height, false), y1 = px(N.w, V.z, V.w, T.height, true);
+      T.scissor.set(x0, y0, x1 - x0, y1 - y0); T.scissorTest = true; R.setRenderTarget(T); R.render(this.scene, this.cam); T.scissorTest = false; T.scissor.set(0, 0, T.width, T.height);
+    }
+    R.autoClear = auto; R.setRenderTarget(null);
   }
 }
 export const wallTiming = (s: number, i: number) => clamp(s - i * .006);

@@ -11,7 +11,9 @@ lab, n = label(core); sz = np.bincount(lab.ravel()); sz[0] = 0; core = lab == sz
 sd = np.where(core, DT(core), -DT(~core)); al = np.clip(1-(G(green, .7)/wall-.12)/.62, 0, 1)*np.clip((sd+7)/4, 0, 1); al = np.maximum(al, np.clip((sd-1)/3, 0, 1)).astype('f4')
 # floor shadow between the shoes counts as backdrop
 rgb = a*1.; rgb[..., 1] = np.minimum(rgb[..., 1], np.maximum(rgb[..., 0], rgb[..., 2])*1.02); inner = sd > 3; idx = DT(~inner, return_distances=False, return_indices=True); edge = rgb[idx[0], idx[1]]; t = np.clip((sd-1)/3, 0, 1)[..., None]; rgb = edge*(1-t)+rgb*t   # no grey fringe
-ys, xs = np.where(al > .5); y0, y1, x0, x1 = ys.min()-6, ys.max()+3, xs.min()-24, xs.max()+24; sl = (slice(max(0, y0), y1), slice(max(0, x0), x1))
+ys, xs = np.where(al > .5); y0, y1, x0, x1 = ys.min()-6, ys.max()+3, xs.min()-24, xs.max()+24;
+if len(sys.argv) > 3: y0, y1, x0, x1 = map(int, sys.argv[3].split(',')) # keep an earlier crop, so body.py's traced folds still fit
+print('crop', y0, y1, x0, x1); sl = (slice(max(0, y0), y1), slice(max(0, x0), x1))
 # rim light: outward facing silhouette bands plus the folds of the cloth
 s = G(np.maximum(sd, 0), 2); nx = sobel(G(np.minimum(s, 60), 5), 1); nx /= np.abs(nx).max(); fold = G(sobel(G(lum, 1.6), 1), 1); fold /= np.percentile(np.abs(fold[inner]), 99.5)
 band = np.exp(-np.maximum(sd, 0)/13); wide = np.exp(-np.maximum(sd, 0)/60)

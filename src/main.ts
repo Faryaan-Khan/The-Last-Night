@@ -23,7 +23,7 @@ R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorS
 
 // Quality steps: the page starts high and settles on the best one the machine holds at full speed.
 const LEVELS = phone ? [[1.5, 1536], [1.25, 1280], [1, 1024], [.8, 768]] : [[1.75, 3072], [1.4, 2816], [1.1, 2304], [.9, 1792], [.7, 1280]];
-let level = 1, ceiling = 0, smooth = 0, rose = false;
+let level = 1, ceiling = 0, smooth = 0, rose = false, spent = 0;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0); const cam = new THREE.PerspectiveCamera(40, 1, .05, 60);
 
 const depth = { value: null as THREE.Texture | null };
@@ -97,14 +97,14 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
   // Polished stone. The man is traced into it here rather than drawn into the blurred mirror picture, so his reflection is sharp
   // where he touches the floor and softens with distance, and he blocks the light of the city the way a body does.
   fragmentShader: `uniform sampler2D t,tMan,tShade;uniform vec4 uMan,uShade;uniform float uYaw;uniform vec3 uIn;varying vec4 p;varying vec3 w;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
-  float man(vec2 h,float blur){vec2 q=vec2(h.x/uMan.w+.5,h.y/uMan.z);if(q.y>1.05)return 0.;q.y=max(q.y,.004);vec2 e=smoothstep(vec2(-.02),vec2(.02),q)*smoothstep(vec2(1.02),vec2(.98),q);return textureLod(tMan,q,log2(max(1.,blur*1402./uMan.z))).a*e.x*smoothstep(1.05,.98,q.y);}
+  float man(vec2 h,float blur){vec2 q=vec2(h.x/uMan.w+.5,h.y/uMan.z);if(q.y>1.05||abs(q.x-.5)>.52)return 0.;q.y=max(q.y,.004);vec2 e=smoothstep(vec2(-.02),vec2(.02),q)*smoothstep(vec2(1.02),vec2(.98),q);return textureLod(tMan,q,log2(max(1.,blur*1402./uMan.z))).a*e.x*smoothstep(1.05,.98,q.y);}
   void main(){vec2 uv=p.xy/p.w;vec3 v=normalize(cameraPosition-w);vec2 q=w.xz;float f=n(q*1.1)+.5*n(q*2.7+3.)+.25*n(q*6.1);float vein=smoothstep(.05,.0,abs(f-.92))*.6+smoothstep(.02,.0,abs(f-.70))*.4;
     vec2 g=abs(fract(q/1.6)-.5);vec2 fg=fwidth(q/1.6)*.7+.0008,jl=smoothstep(.4975-fg,vec2(.4985),g)*clamp(.0015/fg,0.,1.);float joint=max(jl.x,jl.y);vec2 wob=vec2(n(q*3.)-.5,n(q*3.+9.)-.5)*.0025;float rough=1.2+1.5*n(q*.8+2.)+joint*2.;
     vec3 r=textureLod(t,uv+wob,rough).rgb*.62+textureLod(t,uv+wob,rough+2.).rgb*.38;float fr=.09+.75*pow(1.-max(v.y,0.),4.);
     vec3 X=vec3(cos(uYaw),0.,-sin(uYaw)),N=vec3(sin(uYaw),0.,cos(uYaw)),P=vec3(uMan.x,0.,uMan.y),d=-v;d.xz+=wob*3.;vec3 R=vec3(d.x,-d.y,d.z);
     float k=dot(P-w,N)/min(dot(R,N),-1e-3),front=smoothstep(-.02,.02,dot(w-P,N));vec3 H=w+R*k;float body=k>0.?man(vec2(dot(H-P,X),H.y+.020),.004+k*.030):0.;r=mix(r,r*.05+uIn*.004,body);
     // contact: straight above this spot, as the camera sees it, how close is cloth or leather?
-    float ks=dot(P-cameraPosition,N)/min(dot(d,N),-1e-3);vec3 S=cameraPosition+d*ks;vec2 s=vec2(dot(S-P,X),S.y);float touch=0.;for(int i=0;i<6;i++){float o=.006+float(i*i)*.0052;touch+=man(s+vec2(0.,o),.008+o*.75)*(1.-float(i)*.14);}touch=clamp(touch/2.6,0.,1.)*smoothstep(-.34,-.02,s.y+.02)*step(0.,ks);
+    float ks=dot(P-cameraPosition,N)/min(dot(d,N),-1e-3);vec3 S=cameraPosition+d*ks;vec2 s=vec2(dot(S-P,X),S.y);float touch=0.;if(s.y>-.36&&abs(s.x)<uMan.w*.52)for(int i=0;i<6;i++){float o=.006+float(i*i)*.0052;touch+=man(s+vec2(0.,o),.008+o*.75)*(1.-float(i)*.14);}touch=clamp(touch/2.6,0.,1.)*smoothstep(-.34,-.02,s.y+.02)*step(0.,ks);
     // the city is a wide, low lamp behind him: his shadow falls towards the camera and dissolves
     float z=max(0.,dot(w-P,N)),x=dot(w-P,X),shade=0.;for(int i=0;i<4;i++){float e=.22+.24*float(i);shade+=man(vec2(x*(1.-.03*float(i)),z*e+.01),.03+z*.16);}shade*=.25*front;
     float slab=.80+.40*h(floor(q/1.6)),fine=.75+.35*n(q*34.)+.25*n(q*vec2(90.,70.));vec3 lit=uIn*(.55+.45/(1.+w.z*.5))/(1.+w.z*w.z*.10)*(1.-.85*shade),stone=vec3(.030,.029,.031)*slab*fine*(.55+.75*f)+vec3(.075,.068,.060)*vein;
@@ -115,7 +115,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group); floorU.uMan.value.set(0, 1.35, places.man.height, places.man.height * places.man.aspect);
 const piano = new Piano(city.wide.texture, city.target.texture, manU.uIn, bake.uKA); let beat2 = 0;
-const { comp, u: finish } = film(R, scene, cam);
+let barShare = 0; const { comp, u: finish } = film(R, scene, cam);
 comp.addPass(gate.pass);
 
 // ---------- camera: scroll position, where it stands, what it looks at, lens ----------
@@ -165,9 +165,10 @@ function draw(s: number, t: number, dt: number) {
   glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = entered ? 0 : .0040; glassU.uPeak.value = mix(24, 3.6, ss(.29, .42, s)); // the city stays in focus from first step to last; the brightest sparks are held back at the window so their glow does not wash it out
   sky.copy(shells.light[0]).addScaledVector(shells.light[1], .3).addScaledVector(shells.light[2], .12);
   bake.uKB.value = pic; bake.uKA.value = mix(4.6, 1.5, pic); bake.uSky.value.copy(sky).multiplyScalar(.062); paintU.value = mix(.05, 1, pic);
-  stillK.value = mix(.65, 1.9, pic); still3?.face(cam.position); hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
-  hero.u.uBounce.value.set(.10, .085, .08).addScaledVector(sky, .30); floorU.uYaw.value = hero.group.rotation.y; floorU.uIn.value.set(.20, .16, .15).addScaledVector(sky, .55);
-  city.render(R, cam, dir); cam.updateMatrixWorld(); if (seenBy.setFromProjectionMatrix(Q.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).intersectsBox(PIANO) && (still || beat2++ % 2 === 0)) city.around(R); // its lacquer mirrors the whole sky, half as often as the picture is drawn
+  stillK.value = mix(.65, 1.9, pic); still3?.face(cam.position); hero.face(cam.position); hero.u.uT.value = t; hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
+  hero.u.uBounce.value.set(.10, .085, .08).addScaledVector(sky, .30); floorU.uYaw.value = hero.group.rotation.y; floorU.uIn.value.set(.20, .16, .15).addScaledVector(sky, .55); hero.u.uIn.value.copy(floorU.uIn.value);
+  cam.updateMatrixWorld(); if (still || beat2++ % 2 === 0) city.around(R); // the whole sky, small, half as often as the picture is drawn: the piano mirrors it, and it lies under the sharp stretch
+  city.render(R, cam, dir, false, barShare);
   mirrorWalls();
   mirCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirCam.up.set(0, -1, 0); mirCam.lookAt(look.x, -look.y, look.z); mirCam.updateMatrixWorld(); mirCam.projectionMatrix.copy(cam.projectionMatrix); mirCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   floorU.m.value.copy(Q.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)).multiply(mirCam.projectionMatrix).multiply(mirCam.matrixWorldInverse); floor.visible = hero.group.visible = false; R.setRenderTarget(mir); R.render(scene, mirCam); floor.visible = hero.group.visible = true; R.setRenderTarget(null);
@@ -175,7 +176,7 @@ function draw(s: number, t: number, dt: number) {
   for (const l of lines) { const o = entered ? ss(l.a, l.a + .025, s) * (1 - ss(l.b - .025, l.b, s)) : 0; if (o > .003 || l.on) { l.e.style.opacity = o.toFixed(3); l.on = o > .003; l.e.style.visibility = l.on ? 'visible' : 'hidden'; } }
 }
 function size() {
-  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
+  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); for (const g of inGlass) g.target.setSize(Math.round(w * pr * m * .8), Math.round(h * pr * m * .8)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
 // However hard someone scrolls, the camera keeps to a walking pace: the whole film takes at least thirteen seconds.
@@ -200,11 +201,14 @@ function frame(ms: number) {
     if (d !== drawn) thread.setAttribute('d', drawn = d);
   }
   // step down when frames keep arriving late; ignore single hiccups and tab switches
-  if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) {
+  if (raw < .25) { seen++; spent += raw; if (raw > .0215) bad++;
+    // a machine at under half speed is not left to struggle down one step at a time: it takes two at once, after a third of the wait
+    if (seen === 16 && spent > .62 && level < LEVELS.length - 1) { if (rose) ceiling = level + 1; level = Math.min(LEVELS.length - 1, level + 2); smooth = seen = bad = spent = 0; rose = false; size(); }
+    if (seen >= 50) {
     // a slow start must not leave the picture soft for good: after six smooth seconds it tries one step sharper, and never again a step that proved too heavy
     if (bad > 22) { if (rose) ceiling = level + 1; smooth = 0; rose = false; if (level < LEVELS.length - 1) { level++; size(); } }
     else if (bad < 3) { if (++smooth >= 7) { rose = level > ceiling; if (rose) { level--; size(); } smooth = 0; } } else smooth = 0;
-    seen = bad = 0; } }
+    seen = bad = spent = 0; } }
   requestAnimationFrame(frame);
 }
 addEventListener('pointermove', e => { ptr.tx = (e.clientX / innerWidth - .5) * 2; ptr.ty = (e.clientY / innerHeight - .5) * 2; }, { passive: true }); addEventListener('resize', () => { size(); track = Math.max(1, maxS()); });
@@ -225,11 +229,11 @@ function frame3d() {
 
 // ---------- loading ----------
 const say = (t: string) => { $('#load').textContent = t; }, tl = new THREE.TextureLoader();
-let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 18); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
+let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 19); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
 (async () => {
   BAKE = (await fetch(A + 'meta.json').then(r => r.json())).bake; const z = phone ? '-phone.webp' : '.webp';
-  const [plate, show, glow, flash, dist, heaven, ids, a, b, paint, man, rim, sheet, boxTex, tableTex, strings, shade, grand, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('sky.webp'), tex('walls' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), tex('still.webp', false), tex('still-box.webp', false), tex('still-table.webp', false), tex('piano-top.webp', false), tex('piano-floor.webp'), fetch(A + 'piano.glb').then(r => r.arrayBuffer()), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
-  for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; city.plate.tSky.value = heaven; depth.value = dist; city.ids.value = ids; hero.u.tMan.value = floorU.tMan.value = man; man.minFilter = THREE.LinearMipmapLinearFilter; man.generateMipmaps = true; hero.u.tRim.value = rim; bake.uA.value = a; bake.uB.value = b; city.drawText();
+  const [plate, show, glow, flash, dist, heaven, ids, a, b, paint, man, rim, shape, sheet, boxTex, tableTex, strings, shade, grand, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('sky.webp'), tex('walls' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), tex('man-shape.webp', false), tex('still.webp', false), tex('still-box.webp', false), tex('still-table.webp', false), tex('piano-top.webp', false), tex('piano-floor.webp'), fetch(A + 'piano.glb').then(r => r.arrayBuffer()), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
+  for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; city.plate.tSky.value = heaven; depth.value = dist; city.ids.value = ids; hero.u.tMan.value = floorU.tMan.value = man; man.minFilter = THREE.LinearMipmapLinearFilter; man.generateMipmaps = true; hero.u.tRim.value = rim; hero.u.tShape.value = shape; hero.u.tAll.value = city.wide.texture; bake.uA.value = a; bake.uB.value = b; city.drawText();
   const box: THREE.Mesh[] = []; room.scene.updateMatrixWorld(true); const parts: THREE.Mesh[] = []; room.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); }); parts.forEach(m => { { const n = (m.material as THREE.Material).name; if (['glass', 'leather', 'lacquer', 'ivory', 'brass'].includes(n)) { m.geometry.applyMatrix4(m.matrixWorld); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.removeFromParent(); room.scene.add(m); clear(m.geometry, n === 'glass' || n === 'leather' ? [...OLD, PIANO] : [PIANO]); } m.material = baked((m.material as THREE.Material).name); box.push(m); } }); scene.add(room.scene); floorU.tShade.value = shade; scene.add(piano.build(grand, strings));
   const pm = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), new THREE.ShaderMaterial({ uniforms: { t: { value: paint }, k: paintU }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec2 u;uniform sampler2D t;uniform float k;void main(){vec3 c=pow(texture2D(t,u).rgb,vec3(2.2));vec2 e=1./vec2(1536.,1024.);float a=dot(texture2D(t,u+vec2(0.,e.y)).rgb-texture2D(t,u-vec2(0.,e.y)).rgb,vec3(.33));c*=1.+a*-1.6;c*=vec3(1.,.93,.82);c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),.10);float lamp=mix(.66,1.05,smoothstep(0.,1.,u.y))*(1.-.35*pow(abs(u.x-.5)*2.,2.));gl_FragColor=vec4((c*lamp+vec3(1.,.8,.55)*max(0.,-a)*.06)*k*.44,1.);}` }));
