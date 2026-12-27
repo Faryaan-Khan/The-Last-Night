@@ -5,7 +5,7 @@ import { Drones } from './drones';
 import { Facades } from './facades';
 import WALLS from './walls.json';
 
-type Wall = { p: number[][]; w: number; h: number; name: 'tall' | 'wide' };
+type Wall = { p: number[][]; w: number; h: number; text: 'tall' | 'stack' | 'year'; mode: number };
 const dither = `(h1(gl_FragCoord.xy*.37+uT)-.5)`;
 
 /**
@@ -56,40 +56,51 @@ export class City {
         for(int i=0;i<2;i++){vec2 o=q-(i==0?vec2(-.0670,.335):vec2(.0698,.350));if(o.y>0.){float w=.010+o.y*.085,x=o.x/w;c+=mix(vec3(.55,.80,1.),vec3(1.,.72,.40),.35)*exp(-x*x*1.6)*exp(-o.y*5.5)*(.7+.6*vn(vec2(q.x*30.,q.y*22.-uT*.2)))*.045*sky*(uShow+uParty);}}
         gl_FragColor=vec4(c,1.);}` }));
     back.frustumCulled = false; back.renderOrder = -1; this.scene.add(back);
-    for (const wall of WALLS as Wall[]) this.addWall(wall); this.facades = new Facades(depth, this.plate.uT); this.drones = new Drones(depth, this.plate.uT); this.scene.add(this.facades.mesh, shells.mesh, this.drones.mesh);
+    for (const wall of WALLS as Wall[]) this.addWall(wall); this.facades = new Facades(depth, this.plate.uT, shells); this.drones = new Drones(depth, this.plate.uT); this.scene.add(this.facades.mesh, shells.mesh, this.drones.mesh);
   }
 
   /** A show on a real facade: light between the floors and mullions, never a flat screen. */
   private addWall(wall: Wall) {
     const c = document.createElement('canvas'), k = 1024 / Math.max(wall.w, wall.h); c.width = Math.round(wall.w * k); c.height = Math.round(wall.h * k);
     const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall.p.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
-    const u: Record<string, THREE.IUniform> = { t: { value: tex }, tDigit: { value: this.digitTex }, tDepth: this.depth, uF: view, uAll: { value: FULL }, uT: this.plate.uT, uCount: { value: 11 }, uName: { value: 0 }, uOn: { value: 1 }, uSeed: { value: this.walls.length * 3.7 + 1 }, uM: { value: new THREE.Vector2(wall.w, wall.h) }, uBig: { value: wall.h > 250 ? 1 : 0 } };
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+    // small cells, so tall walls follow the curved panorama and the letters stay straight
+    const pos: number[] = [], uv: number[] = [], ix: number[] = [], nx = 3, ny = Math.ceil(wall.h / 14), [A, B, , D] = wall.p;
+    for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = i / nx, b = j / ny; pos.push(...[0, 1, 2].map(n => A[n] + (B[n] - A[n]) * a + (D[n] - A[n]) * b)); uv.push(a, b); if (i < nx && j < ny) { const q = j * (nx + 1) + i; ix.push(q, q + 1, q + nx + 2, q, q + nx + 2, q + nx + 1); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
+    const u: Record<string, THREE.IUniform> = { t: { value: tex }, tDigit: { value: this.digitTex }, tDepth: this.depth, uF: view, uAll: { value: FULL }, uT: this.plate.uT, uCount: { value: 11 }, uName: { value: 0 }, uOn: { value: 1 }, uSeed: { value: this.walls.length * 3.7 + 1 }, uM: { value: new THREE.Vector2(wall.w, wall.h) }, uMode: { value: wall.mode }, uBack: { value: wall.text === 'year' ? 0 : 1 } };
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // light adds up, and the rooms behind the name go dark
       vertexShader: `varying vec2 u;varying vec3 vD;uniform vec4 uF,uAll;${TO_VIEW}void main(){u=uv;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
-      fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tDepth;uniform float uT,uCount,uName,uOn,uSeed,uBig;uniform vec2 uM;${HASH}${DEPTH}
+      fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tDepth;uniform float uT,uCount,uName,uOn,uSeed,uMode,uBack;uniform vec2 uM;${HASH}${DEPTH}
       void main(){
         float d=metres(texture2D(tDepth,vD.xy).r);if(abs(d-vD.z)>vD.z*.045)discard;
         vec2 p=u*uM;float up=u.y;
         float w=vn(vec2(p.x*.045+sin(up*5.+uT*.5+uSeed)*.8,p.y*.020-uT*.34+uSeed));vec3 c=vec3(0.);
         if(uCount<10.5){float n=uCount<.5?0.:uCount;float a=uM.x/uM.y,z=min(1.,a*.95);vec2 v=(u-.5)*vec2(a/z,1./z)*1.0+.5;if(uM.y>uM.x*2.5)v=(vec2(u.x,(u.y-.72)*uM.y/uM.x)-vec2(.5,0.))*1.05+.5;
           float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tDigit,vec2((floor(n)+v.x)/11.,v.y)).r:0.;float f=fract(uCount);c=vec3(1.,.90,.74)*ink*(1.5+1.6*smoothstep(.75,1.,f))*smoothstep(0.,.12,f);}
-        if(uName>.001){float rise=smoothstep(up*.8,up*.8+.2,uName);float ink=texture2D(t,u).r;float edge=smoothstep(.0,.08,rise)*(1.-smoothstep(.1,1.,rise));c=mix(vec3(1.,.6,.2)*edge*1.2,vec3(1.,.90,.72)*ink*1.75+uBig*vec3(.40,.012,.010)*(.12+.25*w)*(1.-ink),rise);}
+        float back=0.;
+        if(uName>.001){float r,hot=0.;vec3 ink=vec3(1.,.90,.72),bed=vec3(0.);vec2 q=u; // each building brings the name in its own way
+          if(uMode<.5){r=smoothstep(up*.8,up*.8+.2,uName);bed=vec3(.40,.012,.010)*(.12+.25*w);} // silk, rising
+          else if(uMode<1.5){float n=floor((1.-up)*12.)/12.;r=smoothstep(n*.8,n*.8+.08,uName);ink=vec3(1.,.70,.26)*(.8+.5*pow(.5+.5*sin(up*7.+uT*1.6),6.));bed=vec3(.10,.045,.008);} // gold, letter by letter
+          else if(uMode<2.5){float col=h1(vec2(floor(p.x/2.2),uSeed));r=smoothstep((1.-up)*.6+col*.25,(1.-up)*.6+col*.25+.12,uName);ink=mix(vec3(.55,.82,1.),vec3(1.),up);bed=vec3(.004,.02,.06)*(.6+w);} // falling like rain, ice blue
+          else if(uMode<3.5){float k=h1(floor(p/vec2(4.,4.))+uSeed);r=smoothstep(k*.85,k*.85+.1,uName);ink=vec3(1.,.93,.98);bed=mix(vec3(.13,.01,.09),vec3(.03,.015,.14),h1(floor(p/vec2(6.,8.))+7.))*(.5+.5*sin(uT*.6+k*30.));} // tiles turning over
+          else{r=smoothstep(u.x*.8,u.x*.8+.2,uName);float s=fract(uT*.16)*2.4-.7;ink=vec3(.80,.90,1.)*(.9+1.3*exp(-pow((u.x+u.y*.25-s)*7.,2.)));bed=vec3(.006,.012,.03);} // a searchlight passing over steel letters
+          hot=smoothstep(0.,.08,r)*(1.-smoothstep(.1,1.,r));float i=texture2D(t,q).r;c=mix(vec3(1.,.6,.2)*hot*1.2,ink*i*1.75+bed*(1.-i)*uBack,r);back=r*uBack;}
         // lamps sit on the slab edges and mullions, so the building shows through
         float mx=abs(fract(p.x/1.5)-.5)*2.,fy=fract(p.y/4.);float lamp=smoothstep(.62,.98,mx)*(.35+.65*smoothstep(.0,.10,fy)*smoothstep(1.,.80,fy));lamp+=.30*smoothstep(.86,.98,fy);float bay=.55+.45*smoothstep(.0,.05,abs(fract(p.x/9.)-.5));float full=max(uName,step(uCount,10.5));lamp=mix(lamp,max(lamp,.62),full*.8);
         float edge=smoothstep(0.,.03,u.x)*smoothstep(1.,.97,u.x)*smoothstep(0.,.05,u.y);float haze=exp(-vD.z/2600.);
-        gl_FragColor=vec4(c*(.05+lamp)*bay*edge*uOn*haze*.62,1.);}` }));
+        float own=smoothstep(0.,.02,u.y)*smoothstep(1.,.98,u.y)*edge;gl_FragColor=vec4(c*(.05+lamp)*mix(bay,1.,back*.6)*edge*uOn*haze*.62,back*own*.93);}` }));
     m.frustumCulled = false; this.scene.add(m); this.walls.push({ u, tex, c, wall });
   }
 
   drawText() {
     const face = (z: number) => `800 ${z}px 'Archivo Variable',Arial`;
     this.digits.width = 11 * 256; this.digits.height = 256; const d = this.digits.getContext('2d')!; d.fillStyle = '#000'; d.fillRect(0, 0, 2816, 256); d.fillStyle = '#fff'; d.textAlign = 'center'; d.textBaseline = 'middle';
-    for (let i = 0; i < 11; i++) { d.font = face(i === 10 ? 200 : 268); d.fillText(String(i), i * 256 + 128, 140, 250); } this.digitTex.anisotropy = 8; this.digitTex.needsUpdate = true; this.drones.build();
-    for (const { c, tex } of this.walls) {
+    for (let i = 0; i < 11; i++) { d.font = face(i === 10 ? 200 : 268); d.fillText(String(i), i * 256 + 128, 140, 250); } this.digitTex.anisotropy = 8; this.digitTex.needsUpdate = true; this.drones.build(); this.facades.write(face(150));
+    for (const { c, tex, wall } of this.walls) {
       const x = c.getContext('2d')!, w = c.width, h = c.height; x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fontStretch = 'expanded';
       const fit = (t: string, W: number, H: number) => { x.font = face(H); const z = H * Math.min(1, W / x.measureText(t).width); x.font = face(z); return z; };
-      if (this.walls.find(o => o.c === c)!.wall.h > 250) { x.save(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 2); fit('FARYAAN KHAN', h * .86, w * .74); x.fillText('FARYAAN KHAN', 0, w * .03); x.restore(); }
+      if (wall.text === 'tall') { x.save(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 2); fit('FARYAAN KHAN', h * .88, w * .74); x.fillText('FARYAAN KHAN', 0, w * .03); x.restore(); }
+      else if (wall.text === 'stack') { const z = fit('FARYAAN', w * .92, h * .4); x.fillText('FARYAAN', w / 2, h * .10 + z * .5); x.fillText('KHAN', w / 2, h * .10 + z * 1.45); }
       else { const d = new Date(), y = String(d.getFullYear() + (d.getMonth() > 5 ? 1 : 0)); const z = fit(y, w * .88, h * .5); x.fillText(y, w / 2, Math.max(z * .6, h * .28)); }
       tex.needsUpdate = true;
     }

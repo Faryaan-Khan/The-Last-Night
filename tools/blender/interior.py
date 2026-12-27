@@ -11,7 +11,7 @@ def mat(n,col,rough=.6,metal=0,em=None,st=0):
 mat('plaster',(.055,.052,.050)); mat('walnut',(.115,.058,.030),.45); mat('blackmetal',(.02,.02,.022),.35); mat('brass',(.55,.36,.14),.25); mat('lacquer',(.012,.012,.014),.06)
 mat('leather',(.085,.036,.018),.42); mat('rug',(.045,.040,.036),.95); mat('stone',(.045,.045,.05),.3); mat('ivory',(.62,.58,.50),.3); mat('glass',(.30,.17,.07),.05); mat('ceiling',(.045,.043,.042),.9)
 for i,c in enumerate(((.16,.05,.035),(.04,.07,.08),(.17,.12,.06),(.05,.05,.05),(.10,.10,.085))): mat(f'book{i}',c,.7)
-mat('glow',(0,0,0),em=(1,.60,.28),st=9)
+mat('shade',(.60,.50,.36),.9); mat('bulb',(.3,.25,.2)); mat('glow',(0,0,0),em=(1,.60,.28),st=9)
 def add(me,name,m):
     me.materials.append(M[m]); o=bpy.data.objects.new(name,me); COL.objects.link(o); return o
 def box(c,s,m,bev=0,rot=0,name='b',seg=2):
@@ -77,18 +77,38 @@ def piano(ox,oy,rot):
     at(cyl((1.18,.95,1.35),.010,.80,'brass',ry=math.radians(-8),seg=8)); at(box((.75,-.72,.47),(.78,.34,.09),'leather',.03)); 
     for lx in(.42,1.08): at(box((lx,-.72,.21),(.05,.28,.42),'lacquer'))
 piano(4.7,-3.7,math.radians(-14))
-# lounge chair and side table in the foreground, left
+# lounge chairs and a side table: leather on a walnut frame, tapered legs that lean out, small brass feet
+def rod(p,q,r0,r1,m,base=Matrix(),seg=16):
+    p,q=Vector(p),Vector(q); o=cyl((0,0,0),r0,(q-p).length,m,r1,seg); o.matrix_world=base@Matrix.Translation((p+q)/2)@(q-p).to_track_quat('Z','Y').to_matrix().to_4x4(); return o
+def leg(foot,top,base):
+    f,t=Vector(foot),Vector(top); k=f+(t-f)*.13; rod(f,k,.0125,.0145,'brass',base); rod(k,t,.0145,.026,'walnut',base)
 def chair(cx,cy,r):
     base=Matrix.Translation((cx,cy,0))@Matrix.Rotation(r,4,'Z')
-    for c,s,b,tilt in (((0,0,.36),(.72,.74,.20),.07,-4),((0,-.40,.72),(.74,.20,.78),.08,-14),((-.43,-.04,.46),(.16,.80,.44),.065,0),((.43,-.04,.46),(.16,.80,.44),.065,0)):
-        o=box(c,s,'leather',b,seg=5); o.matrix_world=base@Matrix.Translation(c)@Matrix.Rotation(math.radians(tilt),4,'X')
-    for x in(-.40,.40):
-        for y in(-.36,.32): o=cyl((x,y,.11),.018,.22,'brass',seg=10); o.matrix_world=base@Matrix.Translation((x,y,.11))
+    def put(c,s,m,b,tilt=0,seg=4): o=box(c,s,m,b,seg=seg); o.matrix_world=base@Matrix.Translation(c)@Matrix.Rotation(math.radians(tilt),4,'X')
+    put((0,.01,.365),(.70,.72,.13),'leather',.05,-3); put((0,.035,.475),(.655,.68,.135),'leather',.058,-4,6)
+    put((0,-.40,.74),(.72,.15,.76),'leather',.065,-14); put((0,-.315,.80),(.62,.13,.54),'leather',.06,-14,6)
+    for s in(-1,1):
+        put((s*.425,-.03,.475),(.13,.76,.33),'leather',.05); put((s*.425,-.02,.655),(.115,.74,.034),'walnut',.014,0,3)
+        put((s*.425,.0,.283),(.052,.78,.056),'walnut',.012,0,3)
+        leg((s*.455,.40,0),(s*.418,.33,.275),base); leg((s*.455,-.47,0),(s*.418,-.35,.275),base)
+    for y in(-.36,.355): put((0,y,.283),(.82,.050,.056),'walnut',.012,0,3)
 chair(-3.15,-5.0,math.radians(-28)); chair(-4.7,-2.6,math.radians(-72))
-cyl((-3.75,-3.75,.50),.26,.02,'stone',seg=40); cyl((-3.75,-3.75,.25),.02,.5,'brass',seg=12); cyl((-3.75,-3.75,.01),.17,.02,'brass',seg=32)
+T=Matrix.Translation((-3.75,-3.75,0)); lathe((-3.75,-3.75,.474),[(0,0),(.225,0),(.262,.016),(.268,.026),(.262,.036),(0,.036)],'walnut',56)
+for i in range(3): a=math.radians(20+120*i); leg((.235*math.cos(a),.235*math.sin(a),0),(.13*math.cos(a),.13*math.sin(a),.476),T)
+cyl((-3.75,-3.75,.30),.135,.014,'brass',seg=40)
 lathe((-3.70,-3.80,.51),[(0,0),(.036,0),(.042,.09),(.038,.09),(.033,.012),(0,.012)],'glass')
 box((-2.9,-3.7,.012),(4.6,3.6,.024),'rug',.008,math.radians(-3))
-cyl((-6.6,-1.7,.02),.16,.03,'brass',seg=32); cyl((-6.6,-1.7,.85),.013,1.7,'brass',seg=10); cyl((-6.6,-1.7,1.72),.20,.26,'ivory',.15,32); box((-X+.24,-4.75,.588),(.03,2.7,.010),'glow')
+# floor lamp: a hollow linen drum with rolled hems, a bulb inside, a turned walnut stem with brass collars on a weighted brass foot
+L=(-6.6,-1.7,0)
+lathe(L,[(0,.001),(.150,.001),(.158,.006),(.158,.014),(.150,.021),(.060,.028),(.030,.036),(.021,.050),(.018,.075),(0,.075)],'brass',56)
+lathe(L,[(.0165,.075),(.0175,.40),(.0150,.80),(.0135,.84),(.0135,.86)],'walnut',20); lathe(L,[(.0135,.905),(.0150,.95),(.0140,1.30),(.0115,1.44),(.0115,1.45)],'walnut',20)
+lathe(L,[(.0135,.845),(.019,.850),(.021,.862),(.017,.870),(.017,.895),(.021,.903),(.019,.915),(.0135,.920)],'brass',24); lathe(L,[(.0115,1.435),(.017,1.440),(.017,1.455),(.022,1.462),(.022,1.530),(.016,1.540),(0,1.540)],'brass',24)
+lathe(L,[(.012,1.540),(.018,1.560),(.033,1.600),(.036,1.625),(.030,1.650),(.016,1.664),(0,1.668)],'bulb',24)
+hem=lambda r,z:[(r-.004,z-.006),(r+.003,z-.006),(r+.004,z),(r+.003,z+.006),(r-.004,z+.006),(r-.004,z-.006)]
+lathe(L,[(.216,1.500),(.158,1.800)],'shade',72); lathe(L,[(.2125,1.503),(.1545,1.797)],'shade',72); lathe(L,hem(.216,1.503),'shade',72); lathe(L,hem(.158,1.797),'shade',72)
+for i in range(3): a=2.1*i+.4; rod((.016*math.cos(a),.016*math.sin(a),1.772),(.156*math.cos(a),.156*math.sin(a),1.790),.0028,.0028,'brass',Matrix.Translation(L),6)
+rod((.030,-.024,1.500),(.030,-.024,1.385),.0011,.0011,'brass',Matrix.Translation(L),6); rod((.030,-.024,1.385),(.030,-.024,1.360),.0045,.0045,'brass',Matrix.Translation(L),10)
+box((-X+.24,-4.75,.588),(.03,2.7,.010),'glow')
 STATIC=[o for o in COL.objects if o.type=='MESH']
 # floor is only here to bounce light; the page draws its own mirror-polished one
 fl=box((0,-Y/2,-.05),(2*X,Y,.1),'stone')
@@ -97,10 +117,11 @@ S.render.engine='CYCLES'; S.cycles.samples=SPP; S.cycles.max_bounces=5; S.cycles
 w=bpy.data.worlds.new('w'); S.world=w; w.use_nodes=True; w.node_tree.nodes['Background'].inputs[1].default_value=0
 def light(name,kind,loc,rot,e,col,size=1,sy=None):
     l=bpy.data.lights.new(name,kind); l.energy=e; l.color=col
+    if kind=='POINT': l.shadow_soft_size=.035
     if kind=='AREA': l.shape='RECTANGLE'; l.size=size; l.size_y=sy or size
     o=bpy.data.objects.new(name,l); COL.objects.link(o); o.location=loc; o.rotation_euler=rot; return o
 A=[light('city','AREA',(0,.25,2.4),(math.radians(-90),0,0),95,(.62,.74,1),15.8,4.6), light('side','AREA',(X+.25,-Y/2,2.4),(0,math.radians(90),0),48,(.66,.76,1),4.6,Y-.4), light('street','AREA',(0,.3,.5),(math.radians(-115),0,0),26,(1,.62,.36),15.8,1.0),
-   light('lamp','AREA',(-6.6,-1.7,1.56),(0,0,0),16,(1,.62,.32),.3), light('coveL','AREA',(-X+.55,-Y/2,H-.05),(math.radians(180),0,0),60,(1,.60,.30),.5,Y-.4), light('coveR','AREA',(X-.55,-Y/2,H-.05),(math.radians(180),0,0),26,(1,.60,.30),.5,Y-.4)]
+   light('lamp','POINT',(-6.6,-1.7,1.70),(0,0,0),15,(1,.62,.32)), light('coveL','AREA',(-X+.55,-Y/2,H-.05),(math.radians(180),0,0),60,(1,.60,.30),.5,Y-.4), light('coveR','AREA',(X-.55,-Y/2,H-.05),(math.radians(180),0,0),26,(1,.60,.30),.5,Y-.4)]
 B=[light('picture','AREA',(PC[0]+.36,PC[1],PC[2]+PH/2+.27),(0,math.radians(38),0),60,(1,.76,.50),.06,1.9)]
 bpy.ops.object.select_all(action='DESELECT')
 for o in STATIC: o.select_set(True)
@@ -112,7 +133,7 @@ bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); 
 for l in A+B:
     m=l.matrix_world.copy(); l.location.x*=-1; d=(m.to_3x3()@Vector((0,0,-1))); d.x*=-1; l.rotation_euler=d.to_track_quat('-Z','Y').to_euler()
 for l in A+B:
-    if l.data.shape=='RECTANGLE' and l.name in('side','coveL','coveR','picture'): pass
+    if l.data.type=='AREA' and l.data.shape=='RECTANGLE' and l.name in('side','coveL','coveR','picture'): pass
 for l in list(R.data.uv_layers): R.data.uv_layers.remove(l)
 R.data.uv_layers.new(name='UVMap'); bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.select_all(action='SELECT'); bpy.ops.uv.smart_project(angle_limit=math.radians(60),island_margin=.0008,area_weight=0,correct_aspect=True,scale_to_bounds=False); bpy.ops.object.mode_set(mode='OBJECT')
 def bake(name,on,off):

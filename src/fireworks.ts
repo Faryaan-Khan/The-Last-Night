@@ -16,6 +16,8 @@ export class Fireworks {
   /** light thrown on the city by each site this frame */
   light = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
   smoke = [0, 0, 0];
+  /** the six newest bursts, for glass to mirror: seed, age, reach in metres, site; and their colour */
+  seen = Array.from({ length: 6 }, () => new THREE.Vector4(0, -1, 0, 0)); seenColour = Array.from({ length: 6 }, () => new THREE.Vector3());
   onBurst?: (site: number, size: number) => void;
   private place = Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, -99));
   private tint = Array.from({ length: SLOTS }, () => new THREE.Vector4());
@@ -90,6 +92,9 @@ export class Fireworks {
       this.light[s].x += (c.x * .8 + .2) * e; this.light[s].y += (c.y * .8 + .18) * e; this.light[s].z += (c.z * .8 + .14) * e;
       if (!this.heard[i]) { this.heard[i] = true; this.smoke[s] = Math.min(1, this.smoke[s] + .085); this.onBurst?.(s, this.form[i].z / 150); }
     }
+    let n = 0;
+    for (let j = 1; j <= SLOTS && n < 6; j++) { const i = (this.next - j + SLOTS) % SLOTS, age = t - this.place[i].w; if (age < 0 || age > 3.2) continue; const c = this.tint[i]; this.seen[n].set(this.place[i].x * .137 + i, age, this.form[i].z / 1.75, this.site[i]); this.seenColour[n++].set(c.x, c.y, c.z).multiplyScalar(c.w); }
+    while (n < 6) this.seen[n++].y = -1;
     for (const l of this.light) l.multiplyScalar(1 / (1 + .32 * Math.max(l.x, l.y, l.z))); // many shells at once must not wash the night out
   }
   reset(t: number) { this.place.forEach(p => { if (p.w > t) p.w = -99; }); }

@@ -34,25 +34,42 @@ const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus
 const pane = (w: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, 5), new THREE.ShaderMaterial({ uniforms: { ...glassU, uSize: { value: new THREE.Vector2(w, 5) } }, vertexShader: glassVert, fragmentShader: glassFrag(phone ? 8 : 16) }));
 const glass = pane(16); glass.position.set(0, 2.5, 0); const side = pane(10.5); side.position.set(-8, 2.5, 5.25); side.rotation.y = Math.PI / 2; scene.add(glass, side);
 const bake = { uA: { value: null as THREE.Texture | null }, uB: { value: null as THREE.Texture | null }, uKA: { value: 1 }, uKB: { value: 0 }, uSky: { value: new THREE.Vector3() } };
-const LOOK: Record<string, [number, number]> = { plaster: [.8, 0], ceiling: [.9, 0], walnut: [.42, 0], blackmetal: [.35, .6], brass: [.30, 1], lacquer: [.05, 0], leather: [.42, 0], rug: [.95, 0], stone: [.32, 0], ivory: [.3, 0], glass: [.04, 0], glow: [1, 0] };
+const LOOK: Record<string, [number, number]> = { plaster: [.8, 0], ceiling: [.9, 0], walnut: [.42, 0], blackmetal: [.35, .6], brass: [.30, 1], lacquer: [.05, 0], leather: [.42, 0], rug: [.95, 0], stone: [.32, 0], ivory: [.3, 0], glass: [.04, 0], glow: [1, 0], shade: [.95, 0], bulb: [1, 0] };
+// linen lit from behind by the bulb: uneven threads, a stitched seam, darker hems; and the bulb itself
+const GLOWS: Record<string, string> = {
+  shade: `float an2=atan(lp.z,lp.x),hy=vWp.y-1.5,th=vn(vec2(an2*190.,hy*26.))*.5+vn(vec2(an2*21.,hy*620.))*.5,slub=vn(vec2(an2*8.,hy*210.))*vn(vec2(an2*3.+7.,hy*90.));
+    float r=length(lp.xz),halo=exp(-pow((hy-.125)*7.2,2.));bool inside=dot(vWn.xz,lp.xz)<0.;float hem=smoothstep(.016,.011,hy)+smoothstep(.284,.289,hy),seam=smoothstep(.022,.008,abs(an2-2.2)*r/.2);
+    vec3 lin=mix(vec3(1.,.40,.115),vec3(1.,.66,.34),halo)*(.26+1.05*halo)*(.70+.42*th)*(1.-.45*slub)*(1.-.42*hem)*(1.-.30*seam);totalEmissiveRadiance=(inside?vec3(1.,.72,.42)*(.7+1.6*halo)*(.8+.3*th):lin)*min(uKA*.24,1.15);`,
+  bulb: 'totalEmissiveRadiance=vec3(1.,.74,.42)*(2.+5.*pow(max(0.,dot(normalize(vWn),normalize(cameraPosition-vWp))),2.));' };
 let BAKE = [1, 1];
 function baked(name: string) {
-  const [rough, metal] = LOOK[name] || [.7, 0], matt = ['rug', 'plaster', 'ceiling'].includes(name);
+  const [rough, metal] = LOOK[name] || [.7, 0], matt = ['rug', 'plaster', 'ceiling', 'shade', 'bulb'].includes(name);
   const m = new THREE.MeshStandardMaterial({ color: metal ? (name === 'brass' ? 0xc08a48 : 0x222226) : 0x000000, roughness: rough, metalness: metal, envMapIntensity: matt ? 0 : 1 });
+  m.customProgramCacheKey = () => name; // each surface has its own grain, so it needs its own program
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, bake); s.vertexShader = 'varying vec2 vL;varying vec3 vWn,vWp;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=uv;vWn=mat3(modelMatrix)*normal;vWp=(modelMatrix*vec4(position,1.)).xyz;');
     // baked light for the room as it stands, plus the sky's flicker falling off with distance from the glass
     const SURF: Record<string, string> = {
-      walnut: 'vec2 q=vec2((vWp.x+vWp.z)*9.+vn(vWp.yy*1.3)*1.2,vWp.y*.9);float g=vn(q*vec2(7.,1.6))*.5+vn(q*vec2(23.,2.6)+4.)*.3+vn(q*vec2(70.,5.))*.2;gd=.45+1.15*g;gr=.75+.5*g;',
-      rug: 'float g=vn(vWp.xz*220.)*.6+vn(vWp.xz*70.)*.4;gd=.45+1.1*g*(.75+.5*vn(vWp.xz*3.));',
+      // oiled walnut: long streaks along the piece, darker rings, open pores
+      walnut: `vec3 an=abs(vWn);vec2 q=an.y>.6?vec2(vWp.x*.9+vWp.z*.45,vWp.z*.9-vWp.x*.45).yx:vec2(vWp.x+vWp.z,vWp.y);q.x+=vn(q*vec2(3.,1.1))*.035;
+        float ring=vn(vec2(q.x*26.,q.y*1.3)),st=vn(vec2(q.x*85.,q.y*2.6)+4.),pore=vn(vec2(q.x*420.,q.y*16.));float g=ring*.55+st*.45;
+        gc=mix(vec3(.42,.34,.28),vec3(1.75,1.55,1.30),smoothstep(.18,.85,g))*(.78+.34*pore);gr=.7+.6*st;`,
+      // a hand-knotted rug: rows of wool tufts, brushed one way and the other, with a carved pattern and a bronze border
+      rug: `vec2 q=vWp.xz-vec2(2.9,3.7);q=mat2(.99863,.05234,-.05234,.99863)*q;vec2 hs=vec2(2.3,1.8),ed=hs-abs(q);float e=min(ed.x,ed.y),fw=length(fwidth(q));
+        vec2 k=q*vec2(150.,120.);k.x+=.5*mod(floor(k.y),2.);vec2 ki=floor(k),kf=fract(k)-.5;float kn=h1(ki),fine=1.-smoothstep(.003,.009,fw);
+        float tuft=mix(.72,1.-dot(kf,kf)*2.2,fine),brush=vn(q*vec2(2.2,3.1))*.6+vn(q*vec2(7.,5.)+9.)*.4,wool=vn(q*vec2(46.,38.))*.55+vn(q*vec2(95.,17.)+3.)*.45;
+        vec2 c=abs(fract(q*vec2(1.25,1.25)+.5)-.5);float dm=c.x+c.y,line=smoothstep(.028+fw,.010,abs(dm-.5))+smoothstep(.022+fw,.008,abs(dm-.32))*.8+smoothstep(.10,.07,dm)*.9;line*=step(.34,e);
+        float band=smoothstep(.10,.105,e)*smoothstep(.30,.295,e),key=smoothstep(.03+fw,.012,abs(abs(fract(q.x*4.+q.y*4.)-.5)-.25))*band,rim=smoothstep(.012+fw*.5,.004,abs(e-.10))+smoothstep(.012+fw*.5,.004,abs(e-.30));
+        float carve=clamp(line+rim,0.,1.),h=tuft*(.55+.9*wool)*(.60+.8*brush)*(.86+.28*kn);
+        gc=mix(mix(vec3(1.05,.86,.80),vec3(1.5,.62,.48),band*.8),vec3(2.7,1.75,.95),clamp(carve+key*.9,0.,1.)*.85)*h*1.75;gc*=.55+.45*smoothstep(.0,.05,e);`,
       leather: 'float g=vn(vWp.xz*160.+vWp.y*120.)*.5+vn((vWp.xy+vWp.zz)*70.)*.5;gd=.7+.6*g;gr=.8+.5*g;',
       plaster: 'gd=.90+.20*vn((vWp.xy+vWp.zz)*vec2(2.,3.))*.6+.06*vn((vWp.xy+vWp.zy)*90.);',
       ceiling: 'gd=.94+.12*vn(vWp.xz*2.);',
-      brass: 'float g=vn(vec2((vWp.x+vWp.z)*4.,vWp.y*400.));gr=.65+.8*g;',
+      brass: 'float g=vn(vec2((vWp.x+vWp.z)*30.,vWp.y*700.))*.6+vn(vWp.xz*260.+vWp.y*90.)*.4,age=vn(vWp.xz*14.+vWp.y*9.);gr=.7+.9*g*age+.3*age;gc=mix(vec3(.30,.21,.12),vec3(.62,.50,.34),age);',
       stone: 'float g=vn(vWp.xz*2.4+vWp.y)+.5*vn(vWp.xz*7.)+.25*vn(vWp.xz*19.+vWp.y*9.);gd=.65+.4*g+.7*smoothstep(.035,.0,abs(g-.86));gr=.7+.4*g;' };
-    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;float gd=1.,gr=1.;\n' + HASH + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `{${SURF[name] || ''}}\n#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*gr,.03,1.);`).replace('#include <emissivemap_fragment>',
-      `vec3 la=texture2D(uA,vL).rgb*sqrt(gd),lb=texture2D(uB,vL).rgb*sqrt(gd);vec3 lp=vWp-vec3(6.6,1.62,1.7);float ld=dot(lp,lp);vec3 room=la*la*float(${BAKE[0]});room*=uKA*(1.+vec3(3.4,2.1,1.05)*1.5/(ld+.55));room=mix(room,vec3(dot(room,vec3(.3,.6,.1)))*vec3(1.12,.98,.82),.30);room/=1.+max(room.r,max(room.g,room.b))*.9;totalEmissiveRadiance+=room+lb*lb*uKB*float(${BAKE[1]});
-      ${name === 'ivory' ? 'if(ld<.16)totalEmissiveRadiance+=vec3(1.,.52,.20)*(.75+.5*exp(-lp.y*lp.y*60.))*min(uKA*.32,1.2);' : ''}vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
+    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;float gd=1.,gr=1.;vec3 gc=vec3(1.);\n' + HASH + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `{${SURF[name] || ''}}\n#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*gr,.03,1.);`).replace('#include <emissivemap_fragment>',
+      `vec3 la=texture2D(uA,vL).rgb*sqrt(gd*gc),lb=texture2D(uB,vL).rgb*sqrt(gd);vec3 lp=vWp-vec3(6.6,1.62,1.7);float ld=dot(lp,lp);vec3 room=la*la*float(${BAKE[0]});room*=uKA*(1.+vec3(3.4,2.1,1.05)*1.5/(ld+.55));room=mix(room,vec3(dot(room,vec3(.3,.6,.1)))*vec3(1.12,.98,.82),.30);room/=1.+max(room.r,max(room.g,room.b))*.9;totalEmissiveRadiance+=room+lb*lb*uKB*float(${BAKE[1]});
+${GLOWS[name] || ''}vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
   }; return m;
 }
 const mir = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirCam = new THREE.PerspectiveCamera();
@@ -60,7 +77,7 @@ const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() } };
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.ShaderMaterial({ uniforms: floorU, vertexShader: `uniform mat4 m;varying vec4 p;varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;p=m*q;gl_Position=projectionMatrix*viewMatrix*q;}`,
   fragmentShader: `uniform sampler2D t;varying vec4 p;varying vec3 w;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
   void main(){vec2 uv=p.xy/p.w;vec3 v=normalize(cameraPosition-w);vec2 q=w.xz;float f=n(q*1.1)+.5*n(q*2.7+3.)+.25*n(q*6.1);float vein=smoothstep(.05,.0,abs(f-.92))*.6+smoothstep(.02,.0,abs(f-.70))*.4;
-    vec2 g=abs(fract(q/1.6)-.5);float joint=smoothstep(.4965,.4985,max(g.x,g.y));vec2 wob=vec2(n(q*3.)-.5,n(q*3.+9.)-.5)*.0025;float rough=1.2+1.5*n(q*.8+2.)+joint*2.;
+    vec2 g=abs(fract(q/1.6)-.5);vec2 fg=fwidth(q/1.6)*.7+.0008,jl=smoothstep(.4975-fg,vec2(.4985),g)*clamp(.0015/fg,0.,1.);float joint=max(jl.x,jl.y);vec2 wob=vec2(n(q*3.)-.5,n(q*3.+9.)-.5)*.0025;float rough=1.2+1.5*n(q*.8+2.)+joint*2.;
     vec3 r=textureLod(t,uv+wob,rough).rgb*.62+textureLod(t,uv+wob,rough+2.).rgb*.38;float fr=.09+.75*pow(1.-max(v.y,0.),4.);vec3 c=r*fr*(1.-.5*joint)+vec3(.0016,.0018,.0022)*(1.+vein*5.);gl_FragColor=vec4(c,1.);}` }));
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group);
@@ -84,7 +101,7 @@ function shot(s: number, t: number) {
 
 const lines = [...document.querySelectorAll<HTMLElement>('.line')].map(e => ({ e, a: +e.dataset.in!, b: +e.dataset.out!, on: false })), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
 let score: Score | undefined, entered = false, intro = 0; const MIDNIGHT = .455, paintU = { value: .1 };
-const bars = [...document.querySelectorAll<HTMLElement>('#mute i')], shown = bars.map(() => 0);
+const thread = $('#mute path'); let drawn = '';
 shells.onBurst = (site, size) => score?.boom(site, size);
 let was = 0;
 function draw(s: number, t: number, dt: number) {
@@ -112,14 +129,27 @@ function size() {
   const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
+// However hard someone scrolls, the camera keeps to a walking pace: the whole film takes at least thirteen seconds.
+// The scrollbar may run ahead a little; once it rests it is brought back to where the film really is.
+const TOP_SPEED = .075, LEAD = .06; let goal = 0, bar = 0, moved = 0, held = false;
+addEventListener('scroll', () => { moved = performance.now(); }, { passive: true }); addEventListener('touchstart', () => { held = true; }, { passive: true }); for (const e of ['touchend', 'touchcancel']) addEventListener(e, () => { held = false; moved = performance.now(); }, { passive: true });
+function follow(now: number) {
+  const r = clamp(scrollY / track); goal = clamp(clamp(goal + r - bar), sNow - LEAD, sNow + LEAD); goal = clamp(goal); bar = r;
+  if (!held && now - moved > 180 && Math.abs(goal - r) * track > 2) { scrollTo(0, goal * track); bar = clamp(scrollY / track); }
+  return goal;
+}
 let last = 0, sNow = 0, bad = 0, seen = 0; const maxS = () => document.documentElement.scrollHeight - innerHeight;
 let track = 1, pinned = 0; // the film always opens on its first shot, whatever scroll position the browser remembers
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 function frame(ms: number) {
   const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
-  sNow += (clamp(scrollY / track) - sNow) * (1 - Math.exp(-dt * (calm ? 9 : 2.6))); ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
+  const v = (follow(ms) - sNow) * (calm ? 9 : 2.6); sNow += TOP_SPEED * Math.tanh(v / TOP_SPEED) * dt; ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
   if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 4); gate.frame(t, dt); }
-  if (t < pinned) { scrollTo(0, 0); sNow = 0; } draw(sNow, t, dt); score?.at(sNow); if (score) { const v = score.levels(dt); bars.forEach((b, i) => { const k = Math.round((.09 + .91 * v[i]) * 50) / 50; if (k !== shown[i]) { shown[i] = k; b.style.transform = `scaleY(${k})`; } }); }
+  if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow); if (score) { // one thread, pinned at both ends, that the sound sets swinging
+    const v = score.levels(dt); let d = 'M0 10';
+    for (let i = 1; i <= 32; i++) { const x = i / 32, pin = Math.sin(Math.PI * x); d += `L${(x * 40).toFixed(1)} ${(10 + pin * (v[3] * 6.5 * Math.sin(x * 8 - t * 5) + v[1] * 3.4 * Math.sin(x * 17 + t * 7.5) + v[5] * 1.8 * Math.sin(x * 33 - t * 12))).toFixed(1)}`; }
+    if (d !== drawn) thread.setAttribute('d', drawn = d);
+  }
   // step down when frames keep arriving late; ignore single hiccups and tab switches
   if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) { if (bad > 22 && level < LEVELS.length - 1) { level++; size(); } seen = bad = 0; } }
   requestAnimationFrame(frame);
@@ -162,7 +192,6 @@ let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(
   last = performance.now() / 1000; requestAnimationFrame(frame);
 })().catch(e => { console.error(e); say('The scene did not load. Check your connection and reload the page.'); });
 $('#go').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; was = 0; sNow = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS()); gate.leave();
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; was = 0; sNow = goal = bar = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS()); gate.leave();
   const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
-  const shine = (e: PointerEvent) => { const r = m.getBoundingClientRect(); m.style.setProperty('--x', `${e.clientX - r.left}px`); m.style.setProperty('--y', `${e.clientY - r.top}px`); }; m.addEventListener('pointermove', shine); m.addEventListener('pointerleave', () => m.style.setProperty('--x', '-90px'));
 });

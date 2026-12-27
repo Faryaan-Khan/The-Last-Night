@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import { DEPTH, FULL, HASH, TO_VIEW, view } from './shared';
+import type { Fireworks } from './fireworks';
 import FEST from './festive.json';
 
 type Fest = { n: string; s: number; h: number; seed: number; f: number[][] };
+const NAMED = ['Four Seasons Place', 'Menara 3 Petronas', 'ONE KL', 'Equatorial Plaza', 'Menara Permata Sapura', 'Menara Maxis']; // these go quiet at midnight, so the name can be read
 const FOOT = 178; // the window stands this far above the street
 
 /**
@@ -10,26 +12,37 @@ const FOOT = 178; // the window stands this far above the street
  * and no side stays blank, and every building has its own design and its own kind of lamp.
  */
 export class Facades {
-  mesh: THREE.Mesh; u: Record<string, THREE.IUniform>;
-  constructor(depth: { value: THREE.Texture | null }, uT: THREE.IUniform) {
-    const pos: number[] = [], uv: number[] = [], info: number[] = [], side: number[] = [], ix: number[] = [];
+  mesh: THREE.Mesh; u: Record<string, THREE.IUniform>; private word = document.createElement('canvas'); private wordTex = new THREE.CanvasTexture(this.word);
+  constructor(depth: { value: THREE.Texture | null }, uT: THREE.IUniform, shells: Fireworks) {
+    const pos: number[] = [], uv: number[] = [], info: number[] = [], named: number[] = [], side: number[] = [], ix: number[] = [];
     for (const b of FEST as Fest[]) for (const [ax, az, bx, bz, u0, L] of b.f) {
       // the picture is a curved panorama: tall, near walls need small cells to follow it
       const nx = Math.ceil(L / 14), ny = Math.ceil(b.h / 16), n = pos.length / 3;
       for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
         const k = i / nx, y = 6 + (b.h - 6) * j / ny;
-        pos.push(ax + (bx - ax) * k, y - FOOT, az + (bz - az) * k); uv.push(u0 + L * k, y); info.push(b.h, b.s, b.seed); side.push(L * k, L);
+        pos.push(ax + (bx - ax) * k, y - FOOT, az + (bz - az) * k); uv.push(u0 + L * k, y); info.push(b.h, b.s, b.seed); named.push(b.n === 'Menara Maxis' ? 2 : NAMED.some(n => b.n.startsWith(n)) ? 1 : 0); side.push(L * k, L);
         if (i < nx && j < ny) { const q = n + j * (nx + 1) + i; ix.push(q, q + 1, q + nx + 2, q, q + nx + 2, q + nx + 1); }
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('info', new THREE.Float32BufferAttribute(info, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 2)); g.setIndex(ix);
-    this.u = { tDepth: depth, uF: view, uAll: { value: FULL }, uT, uDim: { value: 1 }, uName: { value: 0 }, uParty: { value: 0 }, uBeat: { value: 0 } };
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('info', new THREE.Float32BufferAttribute(info, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 2)); g.setAttribute('named', new THREE.Float32BufferAttribute(named, 1)); g.setIndex(ix);
+    this.u = { tDepth: depth, tWord: { value: this.wordTex }, uF: view, uAll: { value: FULL }, uT, uDim: { value: 1 }, uName: { value: 0 }, uParty: { value: 0 }, uBeat: { value: 0 }, uSeen: { value: shells.seen }, uSeenC: { value: shells.seenColour } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute vec3 info;attribute vec2 side;varying vec2 p,e;varying vec3 vD,b;uniform vec4 uF,uAll;${TO_VIEW}void main(){p=uv;e=side;b=info;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
-      fragmentShader: `varying vec2 p,e;varying vec3 vD,b;uniform sampler2D tDepth;uniform float uT,uDim,uName,uParty,uBeat;${HASH}${DEPTH}
+      vertexShader: `attribute vec3 info;attribute vec2 side;attribute float named;varying float nm;varying vec2 p,e;varying vec3 vD,b;uniform vec4 uF,uAll;${TO_VIEW}void main(){p=uv;e=side;nm=named;b=info;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
+      fragmentShader: `varying float nm;varying vec2 p,e;varying vec3 vD,b;uniform sampler2D tDepth,tWord;uniform float uT,uDim,uName,uParty,uBeat;uniform vec4 uSeen[6];uniform vec3 uSeenC[6];${HASH}${DEPTH}
       // a lamp line of width w repeated every d metres; fades to its average before it can shimmer
       float rows(float x,float d,float w){float a=fwidth(x),f=abs(fract(x/d)-.5)*d;float l=1.-smoothstep(w*.5-a*.5,w*.5+a*.5+.02,.5*d-f);return mix(w/d,l,clamp(d/(a*2.6)-.6,0.,1.));}
       vec3 mix3(vec3 a,vec3 c,vec3 d,float x){return x<.5?mix(a,c,x*2.):mix(c,d,x*2.-1.);}
+      // Fireworks in the glass. Every pane sits a hair out of true, so a burst arrives in pieces, bent and cut at the corners.
+      vec3 mirrored(vec2 q,vec2 side,float H,float k){
+        vec2 pane=vec2(3.,4.),id=floor(q/pane),f=fract(q/pane);float a=h1(id+k),c=h1(id*1.7+k+5.),px=fwidth(q.x)+.001,fine=clamp(1.7-px/2.,0.,1.);
+        vec2 bend=((vec2(a,c)-.5)*3.6+(f-.5)*vec2(a-.5,c-.5)*5.)*fine+vec2(sin(q.y*.09+k),sin(q.x*.12+k))*1.6;
+        float gap=mix(.85,smoothstep(0.,.05,f.x)*smoothstep(1.,.95,f.x)*smoothstep(0.,.14,f.y),fine),face=floor(q.x-side.x+.5);vec3 sum=vec3(0.);
+        for(int i=0;i<6;i++){vec4 b=uSeen[i];float r1=h1(vec2(b.x,face+k)),r2=h1(vec2(b.x+3.,face*.7+k));if(b.y<0.||r2>.46)continue; // only some walls face the right way for each burst
+          vec2 o=q-vec2(q.x-side.x+side.y*(.5+(r1-.5)*.9),H*(.52+.85*r2))+bend;o.y*=.8;float R=b.z*(.30+.16*r1)*(1.-exp(-b.y*2.1)),r=length(o),n=20.,g=atan(o.y,o.x)/6.2832*n+r1*3.,ray=h1(vec2(floor(g),b.x)),far=R*(.70+.36*ray);
+          float w=max(.55,px*.6),across=abs(fract(g)-.5)*6.2832*r/n,spark=(1.-smoothstep(w*.5,w*1.5,across))*smoothstep(far*.45,far*.97,r)*(1.-smoothstep(far,far+1.5,r))*min(1.,1.1/px);
+          float fade=1.-smoothstep(1.0,2.9,b.y);sum+=uSeenC[i]*(spark*1.5+exp(-r*r/(R*R*.55+20.))*.10)*fade+vec3(1.,.93,.82)*exp(-b.y*8.)*exp(-r*r/60.)*.9;}
+        sum*=gap*(.55+.9*a);return sum/(1.+max(sum.r,max(sum.g,sum.b))*.7);
+      }
       void main(){
         float d=metres(texture2D(tDepth,vD.xy).r);if(abs(d-vD.z)>vD.z*.05)discard;
         float H=b.x,s=b.y,k=b.z,up=p.y/H,t=uT*(1.+uParty*.5);vec3 c=vec3(0.);float lamp=1.;
@@ -59,8 +72,15 @@ export class Facades {
           for(int i=0;i<3;i++){float n=float(i),z=t*.36+n*.333+k*.1,id=floor(z),a=fract(z);vec2 o=vec2(12.+h1(vec2(id,n+k))*40.,H*(.40+.5*h1(vec2(id+3.,n))));vec2 q=vec2(mod(p.x-o.x+26.,52.)-26.,p.y-o.y);float R=24.*(1.-exp(-a*4.)),r=length(q),g=atan(q.y,q.x);float ray=pow(abs(cos(g*9.)),5.);c+=mix3(vec3(1.,.75,.35),vec3(1.,.10,.30),vec3(.35,.45,1.),fract(id*.37+n*.3))*smoothstep(R+1.,R-1.,r)*smoothstep(R*.25,R,r)*ray*pow(1.-a,1.3)*2.4;}
           c+=vec3(1.,.70,.35)*exp(-(H-p.y)/9.)*.5;lamp=.3+rows(p.x,1.8,.9)*rows(p.y,2.2,1.2)*2.6;
         }
-        float glass=.62+.38*smoothstep(.22,.30,fract(p.y/4.));float haze=exp(-vD.z/2400.);float tower=s<.5?1.-.86*uName:1.;
-        gl_FragColor=vec4(min(c*lamp,vec3(3.))*glass*uDim*tower*(1.+.35*uBeat)*haze*.42,1.);}` }));
-    this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+        float glass=.62+.38*smoothstep(.22,.30,fract(p.y/4.));float haze=exp(-vD.z/2400.);float tower=nm>.5?1.-.86*uName:1.;
+        if(nm>1.5&&uName>.001){ // round Menara Maxis the name bends with the wall
+          vec2 v=vec2((H-6.-p.y)/138.,.5+(p.x-14.)/22.);float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tWord,vec2(1.-v.x,1.-v.y)).r:0.;ink*=smoothstep(v.x*.8,v.x*.8+.15,uName);
+          c=c*lamp*tower+vec3(.62,1.,.86)*ink*2.6;lamp=1.;tower=1.;}
+        gl_FragColor=vec4(min(c*lamp,vec3(3.))*glass*uDim*tower*(1.+.35*uBeat)*haze*.42+mirrored(p,e,H,k)*(s>4.5&&s<5.5?.40:.82)*(nm>.5?1.-.72*uName:1.)*haze,1.);}` }));
+    this.wordTex.anisotropy = 8; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
+  }
+  write(font: string) {
+    const c = this.word, x = c.getContext('2d')!; c.width = 1024; c.height = 164; x.fillStyle = '#000'; x.fillRect(0, 0, 1024, 164); x.fillStyle = '#fff'; x.font = font; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.translate(512, 88); x.scale(980 / x.measureText('FARYAAN KHAN').width, 1); x.fillText('FARYAAN KHAN', 0, 0); this.wordTex.needsUpdate = true;
   }
 }

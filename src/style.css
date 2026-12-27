@@ -25,9 +25,9 @@ h1 span{display:block;width:max-content;color:transparent;-webkit-background-cli
 h1 span+span{margin-left:auto;transition-delay:.35s,0s}
 .ready h1 span{clip-path:inset(-10% -5% -10% -5%)}
 .off h1 span{transform:translateX(-115vw)}.off h1 span+span{transform:translateX(115vw);transition-delay:0s}
-.plate{position:absolute;left:4.6vw;top:calc(50% + min(1.2vw,3vh));width:min(31vw,440px);padding:clamp(18px,1.7vw,28px);background:linear-gradient(225deg,#0000 18.2px,#ffffff52 18.5px 19.3px,#0000 19.8px),linear-gradient(45deg,#0000 18.2px,#ffffff33 18.5px 19.3px,#0000 19.8px),linear-gradient(158deg,#ffffff24,#ffffff0a 34%,#0000004d);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:inset 1px 1px 0 #ffffff47,inset -1px -1px 0 #ffffff12;clip-path:polygon(0 0,calc(100% - 26px) 0,100% 26px,100% 100%,26px 100%,0 calc(100% - 26px));transition:transform .9s var(--ease),opacity .5s}
+.plate{position:absolute;left:4.6vw;top:calc(50% + min(1.2vw,3vh));width:min(31vw,440px);padding:clamp(18px,1.7vw,28px);background:linear-gradient(158deg,#ffffff1f,#ffffff08 38%,#00000059);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:inset 0 0 0 1px #ffffff1c,inset 0 1px 0 #e9d9b04d;transition:transform .9s var(--ease),opacity .5s}
 .off .plate{transform:translateY(40vh);opacity:0}
-.film{font-size:clamp(19px,1.75vw,27px);font-weight:620;font-stretch:118%;line-height:1.1;color:#f6f1e6}
+.film{font-size:clamp(19px,1.75vw,27px);font-weight:480;font-stretch:104%;line-height:1.1;color:#f6f1e6}
 #load{margin-top:8px;color:#bdb8ae;font-size:15px;min-height:1.4em}#load[hidden]{display:none}
 .rail{height:2px;margin-top:14px;background:#ffffff1f;overflow:hidden;transition:opacity .4s}.bar{height:100%;background:#ffd891;transform:scaleX(0);transform-origin:0 0}.ready .rail{opacity:0;height:0;margin:0}
 #go{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}#go[hidden]{display:none}
@@ -37,21 +37,21 @@ h1 span+span{margin-left:auto;transition-delay:.35s,0s}
 button{font:inherit;font-size:15px;color:#0b0b0c;background:#d9c6a0;border:1px solid #d9c6a0;padding:12px 20px;cursor:pointer;min-height:46px;border-radius:0;transition:background .2s,color .2s}
 button:hover{background:#f1e2c2}button.plain,#mute{background:#ffffff0d;color:#f1ead9;border-color:#ffffff38}button.plain:hover,#mute:hover{color:#fff;border-color:#d9c6a0;background:transparent}
 button:focus-visible{outline:2px solid #fff;outline-offset:3px}
-/* the sound switch is a small piece of the same cut glass; its bars are the live sound, and lie flat when it is off */
-#mute{position:fixed;z-index:4;right:max(18px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));display:flex;align-items:center;gap:13px;height:48px;padding:0 18px 0 17px;border:0;font-size:14px;font-weight:600;font-stretch:112%;color:#f6f1e6;-webkit-backdrop-filter:blur(16px) saturate(1.5);backdrop-filter:blur(16px) saturate(1.5);box-shadow:inset 1px 1px 0 #ffffff47,inset -1px -1px 0 #ffffff1f;animation:arrive .9s 1.2s var(--ease) both}
-#mute,#mute:hover{background:linear-gradient(225deg,#0000 9px,#ffffff59 9.4px 10.2px,#0000 10.7px),linear-gradient(45deg,#0000 9px,#ffffff40 9.4px 10.2px,#0000 10.7px),radial-gradient(circle 74px at var(--x,-90px) var(--y,50%),#ffd89159,#c98a3526 48%,#0000 78%),linear-gradient(158deg,#ffffff24,#ffffff0a 40%,#00000061)}
-#mute:active .bars{transform:scaleY(.7)}
-.bars{display:flex;align-items:center;gap:3px;height:22px;transition:transform .12s}.bars i{width:2px;height:22px;background:linear-gradient(#fffaf0,#ffd891 45%,#c98a35);transform:scaleY(.09);transition:background .3s}
-#mute[aria-checked=false] .bars i{background:#8d929c}
-.word{display:grid;overflow:hidden;line-height:1.3;text-align:left}.word b{grid-area:1/1;font-weight:inherit;transition:transform .45s var(--ease)}
-#mute[aria-checked=true] .word b:last-child{transform:translateY(110%)}#mute[aria-checked=false] .word b:first-child{transform:translateY(-110%)}#mute[aria-checked=false] .word{color:#b9b6b0}
-@keyframes arrive{from{clip-path:polygon(100% 0,100% 0,100% 10px,100% 100%,100% 100%,100% 100%);transform:translateX(16px)}}
-#mute,#go button{clip-path:polygon(0 0,calc(100% - 13.5px) 0,100% 13.5px,100% 100%,13.5px 100%,0 calc(100% - 13.5px));border-radius:0}
-#go .plain,#go .plain:hover{border:0;box-shadow:inset 1px 1px 0 #ffffff4d,inset -1px -1px 0 #ffffff38;background:linear-gradient(225deg,#0000 9px,#ffffff66 9.4px 10.2px,#0000 10.7px),linear-gradient(45deg,#0000 9px,#ffffff52 9.4px 10.2px,#0000 10.7px),#ffffff0d}#go .plain:hover{background-color:#ffffff24}
-#mute:focus-visible,#go button:focus-visible{outline:2px solid #fff;outline-offset:-5px}
-@media (max-width:600px),(max-height:460px){#mute{height:44px;right:max(12px,env(safe-area-inset-right));top:max(10px,env(safe-area-inset-top))}}
+/* the sound switch: plain type and one champagne thread, which moves with the live sound and lies still when it is off */
+#mute,#mute:hover{background:none;border:0;color:#f1eadb}
+#mute{position:fixed;z-index:4;right:max(26px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));display:flex;align-items:center;gap:14px;height:48px;padding:0 4px;font-size:15px;font-weight:420;letter-spacing:.01em;text-shadow:0 0 10px #000a;animation:arrive 1.2s 1.2s var(--ease) both}
+#mute svg{width:40px;height:20px;overflow:visible}#mute path{fill:none;stroke:#d9c08a;stroke-width:1.2;stroke-linecap:round;stroke-linejoin:round;transition:stroke .5s,stroke-width .3s}
+#mute:hover path{stroke:#fff0c8;stroke-width:1.6}#mute:active{transform:translateY(1px)}
+#mute[aria-checked=false]{color:#aaa59b}#mute[aria-checked=false]:hover{color:#f1eadb}#mute[aria-checked=false] path{stroke:#8b857a}
+.word{display:grid;overflow:hidden;line-height:1.4;text-align:left}.word b{grid-area:1/1;font-weight:inherit;transition:transform .6s var(--ease)}
+#mute[aria-checked=true] .word b:last-child{transform:translateY(110%)}#mute[aria-checked=false] .word b:first-child{transform:translateY(-110%)}
+@keyframes arrive{from{opacity:0}}
+#mute:focus-visible{outline:1px solid #fff;outline-offset:2px}
+@media (max-width:600px),(max-height:460px){#mute{height:44px;right:max(16px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top))}}
 @media (prefers-reduced-motion:reduce){#mute{animation:none}.word b{transition:none}}
 #mute[hidden]{display:none}
 #gate small{position:absolute;left:4.6vw;right:4.6vw;bottom:18px;color:#a29c92;font-size:13px}
 @media (max-aspect-ratio:1/1){#gate small{font-size:12px;line-height:1.35;bottom:14px}}
 @media (max-height:460px){h1{font-size:min(13.2vw,30vh)}#gate small{left:auto;right:4.6vw;bottom:9px;width:auto;font-size:11px}}
+#go{gap:10px 26px;align-items:center}#go button{font-weight:480;padding:0 24px;min-height:48px;background:linear-gradient(#e9d8ae,#cdb27a);border:0}#go button:hover{background:linear-gradient(#f5e8c6,#dcc48f)}
+#go .plain,#go .plain:hover{padding:0 2px;background:linear-gradient(#d9c08a,#d9c08a) 0 calc(50% + 14px)/100% 1px no-repeat;color:#efe8d9;transition:background-size .5s var(--ease)}#go .plain:hover{background-size:0 1px;background-position:100% calc(50% + 14px);color:#fff}
