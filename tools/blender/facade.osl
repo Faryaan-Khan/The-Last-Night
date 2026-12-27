@@ -6,6 +6,16 @@ shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50
   float pu=uv[0], pv=uv[1];
   if (kind<-.5) { Base=color(.035,.037,.042); Rough=.3; Emit=0; if(mode>1.5) Base=.2; return; }
   color warm=color(1,.62,.30), neutral=color(1,.86,.66), cool=color(.78,.90,1);
+  if (kind>9.5) { // KL Tower: tier 1 ribbed shaft, 2 lattice head, 3 glazed decks, 4 mast
+    float a=pu/(2*M_PI), face=abs(dot(normalize(N),normalize(I))), m=0;
+    if (tier<1.5) m=(.25+.75*pow(abs(cos(pu*8)),.8))*(.42+.75*exp(-(pv-55)/45)+.95*exp(-max(0,320-pv)/42));
+    else if (tier<2.5) { float g=a*30, q=pv/4.6; float d1=abs(fract_(g+q)-.5), d2=abs(fract_(g-q)-.5); float line=max(1-smoothstep(.05,.13,d1),1-smoothstep(.05,.13,d2)); float knot=(1-smoothstep(.10,.24,d1+d2)); m=.20+1.0*line+1.7*knot; }
+    else if (tier<3.5) m=.10+.55*step(.16,fract_(a*72));
+    else m=.55+.75*step(.5,fract_(pv/7.0));
+    m*=.35+.75*face;
+    if (mode>1.5) { Emit=0; Base=.45; return; } if (mode>.5) { Emit=color(m,m*clamp(pv/690,0,1),0); Base=0; return; }
+    Emit=tier>2.5&&tier<3.5?warm*.5*step(.16,fract_(a*72))*step(.35,h1(floor(a*24),pv,3)):color(.95,.97,1)*m*.012; Base=.55; Rough=.6; return;
+  }
   if (kind>8.5) { // Petronas: steel bullnose bands washed by floodlights, white strip windows
     float fh=4.0, f=floor(pv/fh), y=pv/fh-f; float b=floor(pu/1.35), x=pu/1.35-b;
     float win=smoothstep(.02,.06,y)*(1-smoothstep(.50,.54,y))*smoothstep(.0,.1,x)*(1-smoothstep(.9,1,x));
@@ -14,8 +24,8 @@ shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50
     float wash=(.16+1.5*exp(-vz/16)+.30*exp(-max(0,height-pv)/5))*(.25+.95*pow(face,1.6));
     color steel=color(.80,.90,1)*(.34+.5*pow(abs(sin(M_PI*clamp((y-.52)/.48,0,1))),.7))*wash;
     if (mode>1.5) { Emit=0; Base=mix(color(.5),color(.06),win); Rough=.35; Metal=.4; return; }
-    if (mode>.5) { float m=luminance(steel)*.62*(1-win)+.22*win*wash; Emit=color(m,m*clamp(pv/452,0,1),0); Base=0; Rough=1; Metal=0; return; }
-    Emit=mix(steel*.012, mix(warm,neutral,h1(b,f,seed+3))*(h1(floor(b/4),f,seed+5)<.24?.30:.035)*zone*(.45+.55*face), win);
+    if (mode>.5) { float rail=smoothstep(.56,.62,y)*(1-smoothstep(.66,.72,y))+.7*smoothstep(.80,.85,y)*(1-smoothstep(.90,.96,y)); float pier=.72+.5*(1-smoothstep(.0,.16,min(x,1-x))); float m=(luminance(steel)*.50+rail*wash*.30)*(1-win)+.12*win*wash*pier; Emit=color(m,m*clamp(pv/452,0,1),0); Base=0; Rough=1; Metal=0; return; }
+    Emit=mix(steel*.012, mix(warm,neutral,h1(b,f,seed+3))*(h1(floor((b+7*h1(f,2,seed))/7),f,seed+5)<.17?.10+.13*h1(b,f,seed+6):.012)*zone*(.35+.65*face), win);
     Base=color(.5,.52,.55); Rough=.28; Metal=.85; return;
   }
   if (kind>6.5 && kind<7.5) { // Merdeka 118: cool glass, brighter towards the crown

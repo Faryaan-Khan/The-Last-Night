@@ -3,14 +3,16 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { City } from './city';
 import { film } from './film';
 import { Fireworks } from './fireworks';
+import { Gate } from './gate';
 import { Hero } from './hero';
 import { glassFrag, glassVert } from './rain';
 import { Score } from './score';
-import { calm, clamp, mix, phone, ss, still, view } from './shared';
+import { HASH, calm, clamp, mix, phone, ss, still, view } from './shared';
 import places from './places.json';
 
 const $ = <T extends HTMLElement>(q: string) => document.querySelector(q) as T, A = import.meta.env.BASE_URL + 'a/';
 document.body.classList.add('locked'); history.scrollRestoration = 'manual'; scrollTo(0, 0);
+const gate = new Gate();
 const canvas = $<HTMLCanvasElement>('#view');
 let R: THREE.WebGLRenderer;
 try { R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); }
@@ -23,9 +25,9 @@ let level = phone ? 1 : 1;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0); const cam = new THREE.PerspectiveCamera(40, 1, .05, 60);
 
 const depth = { value: null as THREE.Texture | null };
-const shells = new Fireworks([{ at: [-40, 235, -700], spread: [230, 85, 60], size: 95 }, { at: places.klt as [number, number, number], spread: [70, 70, 50], size: 90 }, { at: places.mk as [number, number, number], spread: [190, 110, 80], size: 150 }], depth);
+const shells = new Fireworks([phone ? { at: [-20, 330, -760], spread: [170, 60, 60], size: 88 } : { at: [95, 265, -760], spread: [235, 80, 60], size: 98 }, { at: places.klt as [number, number, number], spread: [70, 70, 50], size: 90 }, { at: places.mk as [number, number, number], spread: [190, 110, 80], size: 150 }], depth);
 const city = new City(shells, depth);
-[[-40, 235, -700], places.klt, places.mk].forEach((p, i) => city.plate.uAt.value[i].set(Math.atan2(p[0], -p[2]), Math.atan2(p[1], Math.hypot(p[0], p[2]))));
+[[40, 265, -740], places.klt, places.mk].forEach((p, i) => city.plate.uAt.value[i].set(Math.atan2(p[0], -p[2]), Math.atan2(p[1], Math.hypot(p[0], p[2]))));
 
 // ---------- the room ----------
 const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 1 }, uF: view };
@@ -40,8 +42,17 @@ function baked(name: string) {
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, bake); s.vertexShader = 'varying vec2 vL;varying vec3 vWn,vWp;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=uv;vWn=mat3(modelMatrix)*normal;vWp=(modelMatrix*vec4(position,1.)).xyz;');
     // baked light for the room as it stands, plus the sky's flicker falling off with distance from the glass
-    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
-      `vec3 la=texture2D(uA,vL).rgb,lb=texture2D(uB,vL).rgb;totalEmissiveRadiance+=la*la*uKA*float(${BAKE[0]})+lb*lb*uKB*float(${BAKE[1]});vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
+    const SURF: Record<string, string> = {
+      walnut: 'vec2 q=vec2((vWp.x+vWp.z)*9.+vn(vWp.yy*1.3)*1.2,vWp.y*.9);float g=vn(q*vec2(7.,1.6))*.5+vn(q*vec2(23.,2.6)+4.)*.3+vn(q*vec2(70.,5.))*.2;gd=.45+1.15*g;gr=.75+.5*g;',
+      rug: 'float g=vn(vWp.xz*220.)*.6+vn(vWp.xz*70.)*.4;gd=.45+1.1*g*(.75+.5*vn(vWp.xz*3.));',
+      leather: 'float g=vn(vWp.xz*160.+vWp.y*120.)*.5+vn((vWp.xy+vWp.zz)*70.)*.5;gd=.7+.6*g;gr=.8+.5*g;',
+      plaster: 'gd=.90+.20*vn((vWp.xy+vWp.zz)*vec2(2.,3.))*.6+.06*vn((vWp.xy+vWp.zy)*90.);',
+      ceiling: 'gd=.94+.12*vn(vWp.xz*2.);',
+      brass: 'float g=vn(vec2((vWp.x+vWp.z)*4.,vWp.y*400.));gr=.65+.8*g;',
+      stone: 'float g=vn(vWp.xz*2.4+vWp.y)+.5*vn(vWp.xz*7.)+.25*vn(vWp.xz*19.+vWp.y*9.);gd=.65+.4*g+.7*smoothstep(.035,.0,abs(g-.86));gr=.7+.4*g;' };
+    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;float gd=1.,gr=1.;\n' + HASH + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `{${SURF[name] || ''}}\n#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*gr,.03,1.);`).replace('#include <emissivemap_fragment>',
+      `vec3 la=texture2D(uA,vL).rgb*sqrt(gd),lb=texture2D(uB,vL).rgb*sqrt(gd);vec3 lp=vWp-vec3(6.6,1.62,1.7);float ld=dot(lp,lp);vec3 room=la*la*float(${BAKE[0]});room*=uKA*(1.+vec3(3.4,2.1,1.05)*1.5/(ld+.55));room=mix(room,vec3(dot(room,vec3(.3,.6,.1)))*vec3(1.12,.98,.82),.30);room/=1.+max(room.r,max(room.g,room.b))*.9;totalEmissiveRadiance+=room+lb*lb*uKB*float(${BAKE[1]});
+      ${name === 'ivory' ? 'if(ld<.16)totalEmissiveRadiance+=vec3(1.,.52,.20)*(.75+.5*exp(-lp.y*lp.y*60.))*min(uKA*.32,1.2);' : ''}vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
   }; return m;
 }
 const mir = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirCam = new THREE.PerspectiveCamera();
@@ -73,6 +84,7 @@ function shot(s: number, t: number) {
 
 const lines = [...document.querySelectorAll<HTMLElement>('.line')].map(e => ({ e, a: +e.dataset.in!, b: +e.dataset.out!, on: false })), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
 let score: Score | undefined, entered = false, intro = 0; const MIDNIGHT = .455, paintU = { value: .1 };
+const bars = [...document.querySelectorAll<HTMLElement>('#mute i')], shown = bars.map(() => 0);
 shells.onBurst = (site, size) => score?.boom(site, size);
 let was = 0;
 function draw(s: number, t: number, dt: number) {
@@ -82,10 +94,13 @@ function draw(s: number, t: number, dt: number) {
   if (was < MIDNIGHT && s >= MIDNIGHT && !calm) for (let i = 0; i < (phone ? 7 : 12); i++) shells.launch(t - 1.3 + (i % 4) * .22, i % 5 === 3 ? 1 : i % 5 === 4 ? 2 : 0, 1.25); was = s;
   shells.update(t, dt, calm ? .12 : mix(.55, phone ? 2.4 : 4.2, party) * (1 - .8 * ss(MIDNIGHT - .05, MIDNIGHT - .012, s) * (1 - after)), 1 / city.target.width);
   city.walls.forEach(({ u }, i) => { const v = s - i * .0015; u.uCount.value = v < MIDNIGHT ? count : 11; u.uName.value = ss(MIDNIGHT + .004, MIDNIGHT + .035, v); });
-  city.plate.uT.value = t; city.plate.uParty.value = party; city.plate.uShow.value = mix(.8, 1.1, party);
-  glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = mix(0, phone ? .0020 : .0021, ss(.29, .42, s));
+  const inCount = count < 10.6 ? 1 : 0, beat = inCount ? Math.pow(count % 1, 3) : 0, F = city.facades.u, dr = city.drones.u, tick = ss(MIDNIGHT - .115, MIDNIGHT - .10, s) * (1 - after);
+  F.uDim.value = mix(1, .30, tick) * (1 + .35 * party); F.uName.value = after; F.uParty.value = party; F.uBeat.value = beat;
+  dr.uM.value.set(ss(.13, .22, s), ss(.27, .345, s), ss(MIDNIGHT + .002, MIDNIGHT + .055, s), 0); dr.uGo.value = ss(.11, .15, s) * (1 - ss(.70, .76, s)); dr.uPx.value = 1 / city.target.width;
+  city.plate.uT.value = t; city.plate.uParty.value = party; city.plate.uShow.value = mix(mix(.8, 1.1, party), phone ? .25 : .55, tick);
+  glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = mix(entered ? 0 : .0040, phone ? .0020 : .0021, ss(.29, .42, s)) ;
   sky.copy(shells.light[0]).addScaledVector(shells.light[1], .3).addScaledVector(shells.light[2], .12);
-  bake.uKB.value = pic; bake.uKA.value = mix(1.7, .7, pic); bake.uSky.value.copy(sky).multiplyScalar(.030); paintU.value = mix(.05, 1, pic);
+  bake.uKB.value = pic; bake.uKA.value = mix(4.6, 1.5, pic); bake.uSky.value.copy(sky).multiplyScalar(.062); paintU.value = mix(.05, 1, pic);
   hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
   city.render(R, cam, dir);
   mirCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirCam.up.set(0, -1, 0); mirCam.lookAt(look.x, -look.y, look.z); mirCam.updateMatrixWorld(); mirCam.projectionMatrix.copy(cam.projectionMatrix); mirCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
@@ -98,11 +113,13 @@ function size() {
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
 let last = 0, sNow = 0, bad = 0, seen = 0; const maxS = () => document.documentElement.scrollHeight - innerHeight;
-let track = 1;
+let track = 1, pinned = 0; // the film always opens on its first shot, whatever scroll position the browser remembers
+addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 function frame(ms: number) {
   const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
   sNow += (clamp(scrollY / track) - sNow) * (1 - Math.exp(-dt * (calm ? 9 : 2.6))); ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
-  if (entered) intro = Math.min(1, intro + dt / 2.6); draw(sNow, t, dt); score?.at(sNow);
+  if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 4); gate.frame(t, dt); }
+  if (t < pinned) { scrollTo(0, 0); sNow = 0; } draw(sNow, t, dt); score?.at(sNow); if (score) { const v = score.levels(dt); bars.forEach((b, i) => { const k = Math.round((.09 + .91 * v[i]) * 50) / 50; if (k !== shown[i]) { shown[i] = k; b.style.transform = `scaleY(${k})`; } }); }
   // step down when frames keep arriving late; ignore single hiccups and tab switches
   if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) { if (bad > 22 && level < LEVELS.length - 1) { level++; size(); } seen = bad = 0; } }
   requestAnimationFrame(frame);
@@ -125,7 +142,7 @@ function frame3d() {
 
 // ---------- loading ----------
 const say = (t: string) => { $('#load').textContent = t; }, tl = new THREE.TextureLoader();
-const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
+let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 11); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
 (async () => {
   BAKE = (await fetch(A + 'meta.json').then(r => r.json())).bake; const z = phone ? '-phone.webp' : '.webp';
   const [plate, show, glow, flash, dist, a, b, paint, man, rim, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
@@ -139,11 +156,13 @@ const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { t.colo
   const cr = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 50, cr); cc.position.set(1.6, 1.5, 3.6); hero.group.visible = false; floor.visible = false; cc.update(R, scene); floor.visible = true; hero.group.visible = true;
   const env = new THREE.PMREMGenerator(R).fromCubemap(cr.texture).texture; box.forEach(m => { (m.material as THREE.MeshStandardMaterial).envMap = env; });
   await R.compileAsync(scene, cam); for (const s of [.05, .3, .5, .9]) draw(s, 1, 0); was = 0; // every shader and texture is ready before the curtain rises
-  document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false;
+  document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false; gate.loaded(1); gate.start();
+  if (still && location.search.includes('gate')) { intro = 1; (window as any).__gate = (t: number) => { for (let i = 0; i < 120; i++) gate.frame(t - 2 + i / 60, 1 / 60); draw(0, t, .016); }; return; }
   if (still) { entered = true; intro = 1; $('#gate').remove(); let T = 0; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
-  requestAnimationFrame(frame);
+  last = performance.now() / 1000; requestAnimationFrame(frame);
 })().catch(e => { console.error(e); say('The scene did not load. Check your connection and reload the page.'); });
 $('#go').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; document.body.classList.remove('locked'); track = Math.max(1, maxS()); $('#gate').classList.add('off'); $('#gate').inert = true;
-  const m = $('#mute'); m.hidden = false; const label = () => { m.textContent = score!.on ? 'Sound off' : 'Sound on'; }; label(); m.onclick = () => { score!.toggle(); label(); };
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; was = 0; sNow = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS()); gate.leave();
+  const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
+  const shine = (e: PointerEvent) => { const r = m.getBoundingClientRect(); m.style.setProperty('--x', `${e.clientX - r.left}px`); m.style.setProperty('--y', `${e.clientY - r.top}px`); }; m.addEventListener('pointermove', shine); m.addEventListener('pointerleave', () => m.style.setProperty('--x', '-90px'));
 });

@@ -16,13 +16,18 @@ def save(n,x,peak=.8):
     x=x/np.abs(x).max()*peak; subprocess.run(['ffmpeg','-y','-loglevel','error','-f','f32le','-ar',str(SR),'-ac','2','-i','-','-b:a','112k','../../public/a/'+n+'.mp3'],input=x.T.astype('<f4').tobytes(),check=True)
 
 def boom(c):
-    n=np.random.default_rng(40+c).normal(size=len(t_(4))); t=t_(4); x=bp(n,28,240)*np.exp(-t*3.2)*np.minimum(1,t*400)*2.4+np.sin(2*np.pi*(38*t+14*(1-np.exp(-t*20))/20))*np.exp(-t*4.5)*1.1
-    for d,a in((.19,.35),(.43,.25),(.81,.16),(1.3,.09)): k=int(d*SR); x[k:]+=bp(n,30,150)[:len(x)-k]*np.exp(-t[:len(x)-k]*3.5)*a*2.2
-    return np.tanh(x)
-save('boom',wet(st(boom),2.5,.35,700),.85)
+    # a shell heard across a city: the sharp report, the chest-deep body, then the sound coming back off the towers
+    g=np.random.default_rng(40+c); t=t_(4.6); n=g.normal(size=len(t)); at=np.minimum(1,t*2500)
+    crack=bp(n,700,6500)*np.exp(-t*38)*at*1.7+bp(n,250,2600)*np.exp(-t*11)*at*2.1
+    body=bp(n,60,520)*np.exp(-t*4.2)*at*2.6+np.sin(2*np.pi*(40*t+16*(1-np.exp(-t*22))/22))*np.exp(-t*5.5)*.55
+    x=np.tanh((crack+body)*1.15); y=x.copy()
+    for d,v,hi in((.17,.34,3000),(.31,.22,2400),(.52,.24,1900),(.86,.15,1400),(1.32,.10,1000),(1.9,.06,800)):
+        k=int((d+g.uniform(-.012,.012))*SR); y[k:]+=bp(x,60,hi)[:len(x)-k]*v
+    return y
+save('boom',wet(st(boom),2.8,.24,2600),.9)
 def crackle(c):
     r2=np.random.default_rng(60+c); t=t_(2.6); x=np.zeros(len(t))
     for _ in range(230):
         k=int(r2.beta(1.6,2.6)*2.2*SR); m=int(.012*SR); e=r2.normal(size=m)*np.exp(-np.arange(m)/SR*520)*r2.uniform(.15,1); x[k:k+m]+=e
-    return bp(x,900,7000)
-save('crackle',wet(st(crackle),1.6,.3,3500),.7)
+    return bp(x,900,10000)
+save('crackle',wet(st(crackle),1.6,.22,6000),.7)

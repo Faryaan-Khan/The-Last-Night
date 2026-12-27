@@ -1,4 +1,4 @@
-import os, bpy, sys, math, random, numpy as np, shapely, pyarrow.parquet as pq
+import os, bpy, json, sys, math, random, numpy as np, shapely, pyarrow.parquet as pq
 from mathutils import Vector
 from shapely.geometry import Polygon, LineString, Point
 W=int(sys.argv[1]) if len(sys.argv)>1 else 1280; SPP=int(sys.argv[2]) if len(sys.argv)>2 else 12
@@ -26,6 +26,18 @@ def prism(ring,z0,z1,seed,kind,h=None,tier0=None,roof=True):
 def polys(g): return list(g.geoms) if g.geom_type.startswith('Multi') else [g] if g.geom_type=='Polygon' else []
 MK=np.array((-1236.,-1790.)); KLT=np.array(((101.70372-LON0)*KX,(3.15281-LAT0)*KY)); base=pq.read_table('building.parquet').to_pylist(); n=0
 c2=CAM[:2]; RED=[]
+# published heights (m) for landmarks the map has wrong or leaves empty
+TRUE={'Four Seasons Place':343,'Menara Maxis':212,'Banyan Tree Signature':240,'Vortex Tower':235,'Equatorial Plaza':230,'Menara AmBank':210,'THE FACE Platinum':207,'The Face Platinum':207,'Menara 3 Petronas':267,'Menara Multi-Purpose':198,'Menara Citibank':190,'Menara Bangkok Bank':187,'Pavilion Suites':230,'Public Mutual':179}
+# buildings that put on a show: every side the window can see is exported, wrapped by one running measure round the plan
+SHOW={'Four Seasons Place':0,'Menara Permata Sapura':1,'Banyan Tree Signature':2,'Equatorial Plaza':3,'Vortex Tower':4,'Menara 3 Petronas':5,'Menara Maxis':6,'Menara AmBank':7,'ONE KL':8,'Mandarin Oriental':5,'The RuMa':9,'The Face Platinum':3,'THE FACE Platinum':3,'The FACE Victory':8,'Menara Bangkok Bank':2,'The Ritz-Carlton Residences':6,'AIA Cap Square':1,'Hampshire Place Luxury':8,'Hampshire Place Office':2,'Menara Citibank':4,'Pavilion Suites':7,'Pavilion Residences Tower 1':2,'Pavilion Residences Tower 2':2,'Menara KPJ':6,'Parkview Service':9,'Menara Darussalam':9,'Menara TA One':4,'Idaman Residence':7}
+FEST=[]
+def fest(name,style,ring,h,i):
+    r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; u=0; fs=[]
+    for k in range(len(r)):
+        a,b=r[k],r[(k+1)%len(r)]; L=float(np.hypot(*(b-a))); m=(a+b)/2-c2; nr=np.array((b[1]-a[1],a[0]-b[0]))
+        if nr@m<0 and L>1.2: loc3=lambda q:[round(float((q-c2)@right),2),round(float(-((q-c2)@fwd)),2)]; fs.append([*loc3(a),*loc3(b),round(u,1),round(L,2)])
+        u+=L
+    if fs: FEST.append({'n':name,'s':style,'h':round(h,1),'seed':i%97,'f':fs})
 for i,r in enumerate(base):
     g=loc(r['geometry']); c=np.array(g.centroid.coords[0]); d=c-c2; dist=np.hypot(*d); fz=d@fwd
     if not(LON[0]-6<lonr(d)<LON[1]+6) or dist>5200 or dist<48: continue
@@ -39,27 +51,36 @@ for i,r in enumerate(base):
         k=random.random()
         h= 5+k*5 if a<220 else (9+k*16 if a<700 else (18+90*k**2.2 if a<2600 else 16+45*k**2))
         if 'KLCC' in nm: h=30
-    if 'Mandarin' in nm: h=112
+    if 'Mandarin Oriental' in nm: h=112
+    for k_,v_ in TRUE.items():
+        if nm.startswith(k_): h=v_
     if dist<330: h=min(h,CAM[2]-75)
     kind=1 if (h>70 and random.random()<.62) else 0
-    for p in polys(shapely.simplify(g,.6)):
+    P_=polys(shapely.simplify(g,.6)); st=next((v_ for k_,v_ in SHOW.items() if nm.startswith(k_)),None)
+    if st is not None and P_: fest(nm,st,max(P_,key=lambda q:q.area).exterior.coords[:],h,i); kind=1 if st in (0,1,3,4,5,6,7) else kind
+    for p in P_:
         prism(p.exterior.coords[:],0,h,i,kind,h,-1 if dist<560 else 0)
         if h>60 and a>500 and random.random()<.7:   # plant room so roofs are not all flat
             q=shapely.affinity.scale(p,.5,.5); prism(q.exterior.coords[:],h,h+5+random.random()*7,i,-1,h)
     if h>150: RED.append((*c,h+9))
     n+=1
-print('buildings',n,'cam',CAM)
+print('buildings',n,'cam',CAM); json.dump(FEST,open('festive.json','w'),separators=(',',':')); print('festive',[(f['n'],f['h'],len(f['f'])) for f in FEST])
+if os.environ.get('LIST'): sys.exit()
 # Petronas: two overlaid squares with rounded lobes between the points
-def star(area,rot,m=96):
+def star(area,rot,m=160):
     t=np.linspace(0,2*math.pi,m,endpoint=False); sq=lambda a:1/np.maximum(np.abs(np.cos(a)),np.abs(np.sin(a)))
     r=np.maximum(sq(t),sq(t+math.pi/4)); r=np.minimum(r,1.36)
     lobe=1.0823+.12*np.cos(8*t+math.pi)*0; k=np.cos((np.mod(t,math.pi/4)-math.pi/8)*0)
-    r=np.maximum(r,1.13+.10*np.abs(np.cos(4*(t-math.pi/8)))**1.5)
+    r=np.maximum(r,1.10+.13*np.abs(np.cos(4*(t-math.pi/8)))**1.2)
     p=np.c_[r*np.cos(t+rot),r*np.sin(t+rot)]; return p*math.sqrt(area/Polygon(p).area)
 def circ(r,m=32): t=np.linspace(0,2*math.pi,m,endpoint=False); return np.c_[r*np.cos(t),r*np.sin(t)]
 rot=math.atan2(ax[1],ax[0]); tiers=[(0,240,2223),(240,295,1864),(295,325,1475),(325,355,934),(355,370,426),(370,380,180),(380,390,96),(390,400,38),(400,410,19)]
 for k,T in enumerate((T1,T2)):
     for z0,z1,a in tiers: prism(star(a,rot)+T,z0,z1,900+k,9,z1,z0)
+    for (z0,z1,a),(_,_,a2) in zip(tiers[:7],tiers[1:]):   # lamps along each setback, a ring of pinnacles above them
+        prism(star(a*1.012,rot)+T,z1-1.1,z1+.5,1,8,460,1.5)
+        q=star((a+a2)/2,rot,16)+T
+        for v_ in q: prism(circ(.45+.012*math.sqrt(a),6)+v_,z1,z1+3+.11*math.sqrt(a)*1.1,1,8,460,1.0)
     for j in range(10): prism(circ(1.9-.17*j,12)+T,410+j*4.4,414.4+j*4.4,1,8,460,1.5)
     for j in range(8):
         y=-1+(j+.5)/4; prism(circ(4.2*math.sqrt(1-y*y),16)+T,424+y*4.2-.6,424+y*4.2+.6,1,8,460,1.3)
@@ -72,9 +93,16 @@ for s,e in ((-1,T1+ax*22),(1,T2-ax*22)):
     for w in (-2.2,2.2):
         a=np.array((*(e+out*w),118)); b=np.array((*(C+ax*s*1.0+out*w),170)); 
         for dv in (out*.8,ax*.8): quad(tuple(a-[*dv,0]),tuple(a+[*dv,0]),tuple(b+[*dv,0]),tuple(b-[*dv,0]),0,1,0,1,(1,8,460,.8))
-# KL Tower on its hill
+# KL Tower on its hill: ribbed shaft, a flared head with a lattice of light, a stepped mast
+def turn(prof,c,kd,seed,m=64):
+    t=np.linspace(0,2*math.pi,m+1)
+    for (r0,z0,t0),(r1,z1,_) in zip(prof,prof[1:]):
+        for j in range(m):
+            q=[(c[0]+r*math.cos(w_),c[1]+r*math.sin(w_),z_) for r,w_,z_ in ((r0,t[j],z0),(r0,t[j+1],z0),(r1,t[j+1],z1),(r1,t[j],z1))]
+            n_=len(V); V.extend(q); F.append((n_,n_+1,n_+2,n_+3)); UV.extend(((t[j],z0),(t[j+1],z0),(t[j+1],z1),(t[j],z1))); AT.append((seed,kd,476,t0))
 z=55
-for r0,z0,z1,kd,t in ((7.5,0,276,8,.42),(13,276,282,8,1.6),(18,282,290,8,2.2),(20,290,300,9,0),(18,300,308,8,1.9),(12,308,318,8,1.2),(5,318,335,8,.6),(2.2,335,421,8,.9)): prism(circ(r0,32)+KLT,z+z0,z+z1,930,kd,z+z1,t if kd==8 else z+z0)
+turn([(10.5,z,1),(8,z+30,1),(6.9,z+120,1),(6.6,z+262,1),(7.6,z+268,2),(11,z+276,2),(15.5,z+282,2),(19.2,z+287,2),(21,z+292,3),(21,z+296,2),(20.2,z+300,2),(17.5,z+304,3),(17,z+308,2),(13.5,z+313,2),(12.8,z+319,3),(9,z+323,2),(8.2,z+330,2),(5,z+333,4),(3.6,z+336,4),(3.2,z+358,4),(2.4,z+359,4),(2.2,z+384,4),(1.5,z+385,4),(1.3,z+406,4),(.7,z+407,4),(.5,z+421,4)],KLT,10,930)
+for r_,z_ in ((21.6,292),(18.2,304.5),(13.6,319.5),(9.2,330.5)): prism(circ(r_,40)+KLT,z+z_,z+z_+.9,1,8,476,1.8,roof=False)
 # Merdeka 118, read off photographs: the plan goes octagon, square, octagon, square (0, 189, 355, 518 m), so every
 # corner of a square splits into two edges above and below it; light strips follow all of those edges
 fp=[loc(r['geometry']) for r in base if (r['height'] or 0)>600]; mr=max(fp,key=lambda g:g.area).minimum_rotated_rectangle if fp else None
