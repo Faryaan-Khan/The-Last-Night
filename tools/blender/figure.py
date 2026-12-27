@@ -1,13 +1,10 @@
 """Cut the figure out of its studio backdrop and work out where rim light lands on it."""
 import sys, numpy as np
 from PIL import Image
-from scipy.ndimage import gaussian_filter as G, label, binary_fill_holes, distance_transform_edt as DT, sobel, map_coordinates as warp
+from scipy.ndimage import gaussian_filter as G, label, binary_fill_holes, distance_transform_edt as DT, sobel
 src, out = sys.argv[1], sys.argv[2]
 im = Image.open(src).convert('RGB'); k = 1536/im.height; im = im.resize((round(im.width*k), 1536), Image.LANCZOS)
 a = np.asarray(im).astype('f4')/255; h, w = a.shape[:2]
-# oversize the tailoring: widen the cloth around the spine, leave head and shoes alone
-cut = np.interp(np.arange(h)/h, (0, .145, .2, .33, .5, .545, .6, .8, .92, .97, 1), (1, 1, 1.11, 1.1, 1.13, 1.12, 1.1, 1.17, 1.12, 1, 1)); cut = G(cut, h*.012)
-xx = w*.505+(np.arange(w)[None]-w*.505)/cut[:, None]; yy = np.broadcast_to(np.arange(h)[:, None], (h, w)); a = np.dstack([warp(a[..., c], (yy, xx), order=1, mode='nearest') for c in range(3)])
 # key out the green studio wall, then take its tint off the edges
 lum = a.mean(-1); green = a[..., 1]-np.maximum(a[..., 0], a[..., 2]); wall = np.median(green[(np.arange(h) < h*.04)]); core = green < wall*.38
 lab, n = label(core); sz = np.bincount(lab.ravel()); sz[0] = 0; core = lab == sz.argmax()

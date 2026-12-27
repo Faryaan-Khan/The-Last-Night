@@ -7,7 +7,7 @@ Python 3.13 with `bpy`, `numpy`, `scipy`, `pillow`, `pyarrow`, `s3fs` and `shape
 3. `python finish.py` adds haze and glow and writes the web files.
 4. `python places.py` writes the positions of the facades and towers used by the page.
 5. `python interior.py 1536 20` bakes the penthouse. `python score.py` and `python booms.py` make the sounds.
-6. `python dusk.py photo.jpg dusk.png` and `python strokes.py dusk.png ../../public/a/painting.webp` paint Le Morne.
+6. `python lagoon.py photo.jpg day.png` and `python strokes.py day.png ../../public/a/painting.webp` paint Le Morne.
 7. `python figure.py picture.png ../../public/a/` cuts out the figure and works out where rim light lands.
 
 Building positions and outlines are real. Heights are recorded for the best-known towers and estimated for the rest.

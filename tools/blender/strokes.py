@@ -19,4 +19,4 @@ for R, n in ((26, 2600), (13, 9000), (6.5, 26000), (3.4, 38000)):
         for o in (-.32, .05, .36):  # bristles
             nx, ny = pts[-1][0]-pts[0][0], pts[-1][1]-pts[0][1]; l = np.hypot(nx, ny)+1e-6; e = [(a_-ny/l*o*w, b_+nx/l*o*w) for a_, b_ in pts]; dz.line(e, int(np.clip(h+rng.normal(0, 42), 0, 255)), max(1, w//7))
 A = np.asarray(C).astype('f4'); z = G(np.asarray(Z).astype('f4'), .8); weave = 5*(np.sin(np.arange(W)*2.1)[None]+np.sin(np.arange(H)*2.1)[:, None]); s = sobel(z+weave*.5, 0)*.7+sobel(z, 1)*.35
-A = A*(1-np.clip(s, -260, 260)[..., None]/1150)+np.clip(-s-90, 0, 200)[..., None]*.07; Image.fromarray(A.clip(0, 255).astype('uint8')).save(out, quality=90, method=5)
+A = A*(1-np.clip(s, -260, 260)[..., None]/1500)+np.clip(-s-90, 0, 200)[..., None]*.07; Image.fromarray(A.clip(0, 255).astype('uint8')).save(out, quality=90, method=5)
