@@ -122,11 +122,15 @@ export class City {
     }
   }
 
+  /** The whole horizon, small, for things in the room that mirror more of it than the camera sees. */
+  readonly wide = new THREE.WebGLRenderTarget(phone ? 512 : 896, phone ? 256 : 448, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+  around(R: THREE.WebGLRenderer) { const keep = this.target, seen = view.value.clone(), px = this.drones.u.uPx.value; this.target = this.wide; this.shells.texel(1 / this.wide.width); this.drones.u.uPx.value = 1 / this.wide.width; this.render(R, null, null, true); this.target = keep; view.value.copy(seen); this.shells.texel(1 / keep.width); this.drones.u.uPx.value = px; }
+
   size(w: number, h: number) { if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h); }
 
   /** Draw only the stretch of horizon the camera can see, plus room for the drops to bend it. */
-  render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, dir: THREE.Vector3, all = false) {
-    if (all) view.value.copy(FULL); else {
+  render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera | null, dir: THREE.Vector3 | null, all = false) {
+    if (all || !cam || !dir) view.value.copy(FULL); else {
       // square picture dots, so lights stay round, and no rows spent on sky nobody sees; the polished floor needs the same height upwards as the eye looks down
       const F = FULL, ratio = this.target.height / this.target.width, room = (phone ? 7 : 11) * D2R, yaw = Math.atan2(dir.x, -dir.z), pitch = Math.asin(clamp(dir.y, -1, 1)), tall = cam.fov * D2R / 2;
       const top = tall + Math.abs(pitch) + room, low = tall - pitch + room, wide = Math.max(2 * (Math.atan(Math.tan(tall) * cam.aspect) + room), (top + low) / ratio), high = Math.min(F.w - F.z, wide * ratio), half = wide / 2;

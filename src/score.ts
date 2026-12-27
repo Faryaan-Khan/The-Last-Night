@@ -20,7 +20,7 @@ const note = (cue: string, picture: number, sound: number) => (window as unknown
 
 export class Score {
   on = false; /** settles once the writing of the name can be heard */ silver: Promise<void> = Promise.resolve();
-  private x?: AudioContext; private master!: GainNode; private space!: Space; private cap!: AudioNode; private sky!: GainNode; private glass!: BiquadFilterNode; private wet!: BiquadFilterNode; private orbit: Placed[] = []; private ear?: AnalyserNode;
+  private x?: AudioContext; private master!: GainNode; private space!: Space; private cap!: AudioNode; private sky!: GainNode; private glass!: BiquadFilterNode; private wet!: BiquadFilterNode; private orbit: Placed[] = []; private drops: Placed[] = []; private ear?: AnalyserNode;
   private g: Record<string, GainNode> = {}; private b: Record<string, AudioBuffer | undefined> = {}; private loop: Record<string, AudioBufferSourceNode> = {}; private held: Record<string, Shot | undefined> = {};
   private s = 0; private was = 0; private t0 = 0; private go = false; private digit = 99; private booked: number[] = []; private take = 0; private bins = new Uint8Array(256); private bars = new Float32Array(7);
   constructor(private base: string, on: boolean) { if (on) this.toggle(); }
@@ -43,7 +43,7 @@ export class Score {
     await Promise.all(FILES.map(async f => { this.b[f] = await ready[f]; }));
     for (const f of LOOPS) { const g = this.g[f] = x.createGain(); g.gain.value = 0; if (f === 'pulse') { g.connect(this.master); this.space.room(g, .10, true); }
       if (f === 'drone') { const s = x.createChannelSplitter(2); g.connect(s); for (let c = 0; c < 2; c++) { const p = this.space.place([c ? 1 : -1, 0, 0]); s.connect(p.in, c); p.out.connect(this.master); this.orbit.push(p); } } // the two halves of the low music circle the listener
-      if (f === 'rain') { const s = x.createChannelSplitter(2); g.connect(s); ([[-1, 0, -.3], [1, 0, -.3]] as Dir[]).forEach((d, c) => { const p = this.space.place(d); s.connect(p.in, c); p.out.connect(this.wet); }); }
+      if (f === 'rain') { const s = x.createChannelSplitter(2); g.connect(s); ([[-1, 0, -.3], [1, 0, -.3]] as Dir[]).forEach((d, c) => { const p = this.space.place(d); s.connect(p.in, c); p.out.connect(this.wet); this.drops.push(p); }); }
       this.roll(f, x.currentTime); }
     this.go = true;
   }
@@ -79,14 +79,17 @@ export class Score {
    * @param s where the film is, 0 to 1
    * @param dir where the camera looks
    * @param count seconds left on the towers; eleven when they show nothing
+   * @param eye where the camera stands, in metres; the front glass is z = 0, the side glass x = -8
    */
-  at(s: number, dir: Dir, count: number) {
+  at(s: number, dir: Dir, count: number, eye: Dir) {
     const from = this.was; this.s = s = clamp(s); this.was = s; const az = Math.atan2(dir[0], -dir[2]); if (!this.go || !this.x) return; const x = this.x, t = x.currentTime, set = (p: AudioParam, v: number, k = .12) => p.setTargetAtTime(v, t, k), on = (at: number) => from < at && s >= at, back = (at: number) => from >= at && s < at;
     // turning to the room: the city goes dull, quieter and to the left, and in front of the painting almost nothing is left of it
     const away = ss(.35, 1.25, Math.abs(az)) * ss(.55, .72, s), still = ss(.62, .84, s), gap = ss(.425, .444, s) * (1 - ss(.4545, .4555, s)); // and the held breath before midnight
     set(this.sky.gain, mix(1, .30, away) * mix(1, .22, still)); set(this.glass.frequency, mix(9000, 900, away) * mix(1, .55, still));
     this.space.look(dir); const turn = (t - this.t0) * .42; this.orbit.forEach((p, i) => p.at([Math.cos(turn + i * Math.PI), .15 * Math.sin(turn * .7), Math.sin(turn + i * Math.PI)]));
-    set(this.g.rain.gain, mix(.26, .10, ss(.1, .45, s)) * (1 - .9 * gap) * mix(1, .30, still)); set(this.wet.frequency, mix(4600, 2200, ss(.08, .45, s)));
+    // rain is drops on the panes: all round you at the glass, gone a few steps into the room. Only its level and its width change, never the recording,
+    // and the last of it slips away under the music, so there is no moment where it stops
+    const gap2 = Math.max(.2, Math.min(eye[2], eye[0] + 8)), near = Math.pow(1 - ss(.7, 5, gap2), 1.6) * (1 - ss(.30, .42, s)); set(this.g.rain.gain, .26 * near, .16); if (near > .002) this.drops.forEach((p, i) => { const w = .55 + .45 * near; p.at([(i ? 1 : -1) * w, 0, -.3 - (1 - near) * .7], .16); });
     set(this.g.drone.gain, (.30 + .34 * ss(.05, .34, s)) * mix(1, .10, still) * (1 - .97 * gap), gap > 0 ? .05 : .12);
     // the pulse builds until the countdown takes over, and starts again on the first beat of the new year
     set(this.g.pulse.gain, .60 * ss(.16, .32, s) * (1 - ss(.335, .352, s)) + .5 * ss(.4555, .47, s) * (1 - ss(.60, .72, s)));

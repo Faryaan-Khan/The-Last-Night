@@ -81,6 +81,8 @@ export class Fireworks {
     this.site[i] = site; this.heard[i] = false; this.onLaunch?.(t + 1.5, site, this.form[i].z / 150, this.place[i]);
   }
 
+  /** Width of one picture dot, for drawing into another picture. */
+  texel(v: number) { this.uTexel.value = v; }
   /** @param rate shells per second across the city */
   update(t: number, dt: number, rate: number, texel: number) {
     this.uT.value = t; this.uTexel.value = texel;

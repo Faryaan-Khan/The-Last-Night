@@ -6,6 +6,7 @@ import { Fireworks } from './fireworks';
 import { Gate } from './gate';
 import { Hero } from './hero';
 import { glassFrag, glassVert } from './rain';
+import { PIANO, Piano, SHADE } from './piano';
 import { Still, clear } from './still';
 import { Score, preload } from './score';
 import { HASH, calm, clamp, mix, phone, ss, still, view } from './shared';
@@ -91,11 +92,11 @@ ${GLOWS[name] || ''}vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+m
   }; return m;
 }
 const mir = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirCam = new THREE.PerspectiveCamera();
-const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() }, ...manU };
+const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() }, tShade: { value: null as THREE.Texture | null }, uShade: { value: SHADE }, ...manU };
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.ShaderMaterial({ uniforms: floorU, vertexShader: `uniform mat4 m;varying vec4 p;varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;p=m*q;gl_Position=projectionMatrix*viewMatrix*q;}`,
   // Polished stone. The man is traced into it here rather than drawn into the blurred mirror picture, so his reflection is sharp
   // where he touches the floor and softens with distance, and he blocks the light of the city the way a body does.
-  fragmentShader: `uniform sampler2D t,tMan;uniform vec4 uMan;uniform float uYaw;uniform vec3 uIn;varying vec4 p;varying vec3 w;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+  fragmentShader: `uniform sampler2D t,tMan,tShade;uniform vec4 uMan,uShade;uniform float uYaw;uniform vec3 uIn;varying vec4 p;varying vec3 w;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
   float man(vec2 h,float blur){vec2 q=vec2(h.x/uMan.w+.5,h.y/uMan.z);if(q.y>1.05)return 0.;q.y=max(q.y,.004);vec2 e=smoothstep(vec2(-.02),vec2(.02),q)*smoothstep(vec2(1.02),vec2(.98),q);return textureLod(tMan,q,log2(max(1.,blur*1402./uMan.z))).a*e.x*smoothstep(1.05,.98,q.y);}
   void main(){vec2 uv=p.xy/p.w;vec3 v=normalize(cameraPosition-w);vec2 q=w.xz;float f=n(q*1.1)+.5*n(q*2.7+3.)+.25*n(q*6.1);float vein=smoothstep(.05,.0,abs(f-.92))*.6+smoothstep(.02,.0,abs(f-.70))*.4;
     vec2 g=abs(fract(q/1.6)-.5);vec2 fg=fwidth(q/1.6)*.7+.0008,jl=smoothstep(.4975-fg,vec2(.4985),g)*clamp(.0015/fg,0.,1.);float joint=max(jl.x,jl.y);vec2 wob=vec2(n(q*3.)-.5,n(q*3.+9.)-.5)*.0025;float rough=1.2+1.5*n(q*.8+2.)+joint*2.;
@@ -107,9 +108,13 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
     // the city is a wide, low lamp behind him: his shadow falls towards the camera and dissolves
     float z=max(0.,dot(w-P,N)),x=dot(w-P,X),shade=0.;for(int i=0;i<4;i++){float e=.22+.24*float(i);shade+=man(vec2(x*(1.-.03*float(i)),z*e+.01),.03+z*.16);}shade*=.25*front;
     float slab=.80+.40*h(floor(q/1.6)),fine=.75+.35*n(q*34.)+.25*n(q*vec2(90.,70.));vec3 lit=uIn*(.55+.45/(1.+w.z*.5))/(1.+w.z*w.z*.10)*(1.-.85*shade),stone=vec3(.030,.029,.031)*slab*fine*(.55+.75*f)+vec3(.075,.068,.060)*vein;
-    vec3 c=r*fr*(1.-.5*joint)*(.90+.16*fine-.25*vein)*(1.-.22*shade)+stone*lit*(1.-.6*joint)+vec3(.0012,.0014,.0017)*(1.+vein*4.);c*=1.-.88*touch;gl_FragColor=vec4(c,1.);}` }));
+    vec3 c=r*fr*(1.-.5*joint)*(.90+.16*fine-.25*vein)*(1.-.22*shade)+stone*lit*(1.-.6*joint)+vec3(.0012,.0014,.0017)*(1.+vein*4.);c*=1.-.88*touch;
+    // what stands on the left takes its share of the light: the stone darkens under the piano, and most where its casters rest
+    vec2 sh=(w.xz-uShade.xy)/uShade.zw;if(sh.x>0.&&sh.x<1.&&sh.y>0.&&sh.y<1.){float k1=texture2D(tShade,vec2(sh.x,1.-sh.y)).r;k1=mix(1.,k1,smoothstep(0.,.06,min(min(1.-sh.x,sh.y),1.-sh.y)));c=mix(c,(r*fr*mix(.55,1.,k1)*(.90+.16*fine-.25*vein)+stone*lit*k1*k1)*(1.-.5*joint),1.-k1);}
+    gl_FragColor=vec4(c,1.);}` }));
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group); floorU.uMan.value.set(0, 1.35, places.man.height, places.man.height * places.man.aspect);
+const piano = new Piano(city.wide.texture, city.target.texture, manU.uIn, bake.uKA); let beat2 = 0;
 const { comp, u: finish } = film(R, scene, cam);
 comp.addPass(gate.pass);
 
@@ -162,7 +167,7 @@ function draw(s: number, t: number, dt: number) {
   bake.uKB.value = pic; bake.uKA.value = mix(4.6, 1.5, pic); bake.uSky.value.copy(sky).multiplyScalar(.062); paintU.value = mix(.05, 1, pic);
   stillK.value = mix(.65, 1.9, pic); still3?.face(cam.position); hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
   hero.u.uBounce.value.set(.10, .085, .08).addScaledVector(sky, .30); floorU.uYaw.value = hero.group.rotation.y; floorU.uIn.value.set(.20, .16, .15).addScaledVector(sky, .55);
-  city.render(R, cam, dir);
+  city.render(R, cam, dir); cam.updateMatrixWorld(); if (seenBy.setFromProjectionMatrix(Q.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)).intersectsBox(PIANO) && (still || beat2++ % 2 === 0)) city.around(R); // its lacquer mirrors the whole sky, half as often as the picture is drawn
   mirrorWalls();
   mirCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirCam.up.set(0, -1, 0); mirCam.lookAt(look.x, -look.y, look.z); mirCam.updateMatrixWorld(); mirCam.projectionMatrix.copy(cam.projectionMatrix); mirCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   floorU.m.value.copy(Q.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)).multiply(mirCam.projectionMatrix).multiply(mirCam.matrixWorldInverse); floor.visible = hero.group.visible = false; R.setRenderTarget(mir); R.render(scene, mirCam); floor.visible = hero.group.visible = true; R.setRenderTarget(null);
@@ -189,7 +194,7 @@ function frame(ms: number) {
   const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
   const v = (follow(ms) - sNow) * (calm ? 9 : 2.6); sNow += TOP_SPEED * Math.tanh(v / TOP_SPEED) * dt; ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
   if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 2.2); } gate.frame(t, dt);
-  if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow, [dir.x, dir.y, dir.z], clamp((MIDNIGHT - sNow) / .0105, 0, 11)); if (score) { // one thread, pinned at both ends, that the sound sets swinging
+  if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow, [dir.x, dir.y, dir.z], clamp((MIDNIGHT - sNow) / .0105, 0, 11), [cam.position.x, cam.position.y, cam.position.z]); if (score) { // one thread, pinned at both ends, that the sound sets swinging
     const v = score.levels(dt); let d = 'M0 10';
     for (let i = 1; i <= 32; i++) { const x = i / 32, pin = Math.sin(Math.PI * x); d += `L${(x * 40).toFixed(1)} ${(10 + pin * (v[3] * 6.5 * Math.sin(x * 8 - t * 5) + v[1] * 3.4 * Math.sin(x * 17 + t * 7.5) + v[5] * 1.8 * Math.sin(x * 33 - t * 12))).toFixed(1)}`; }
     if (d !== drawn) thread.setAttribute('d', drawn = d);
@@ -220,17 +225,17 @@ function frame3d() {
 
 // ---------- loading ----------
 const say = (t: string) => { $('#load').textContent = t; }, tl = new THREE.TextureLoader();
-let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 16); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
+let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 18); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
 (async () => {
   BAKE = (await fetch(A + 'meta.json').then(r => r.json())).bake; const z = phone ? '-phone.webp' : '.webp';
-  const [plate, show, glow, flash, dist, heaven, ids, a, b, paint, man, rim, sheet, boxTex, tableTex, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('sky.webp'), tex('walls' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), tex('still.webp', false), tex('still-box.webp', false), tex('still-table.webp', false), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
+  const [plate, show, glow, flash, dist, heaven, ids, a, b, paint, man, rim, sheet, boxTex, tableTex, strings, shade, grand, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('sky.webp'), tex('walls' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), tex('still.webp', false), tex('still-box.webp', false), tex('still-table.webp', false), tex('piano-top.webp', false), tex('piano-floor.webp'), fetch(A + 'piano.glb').then(r => r.arrayBuffer()), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
   for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; city.plate.tSky.value = heaven; depth.value = dist; city.ids.value = ids; hero.u.tMan.value = floorU.tMan.value = man; man.minFilter = THREE.LinearMipmapLinearFilter; man.generateMipmaps = true; hero.u.tRim.value = rim; bake.uA.value = a; bake.uB.value = b; city.drawText();
-  const box: THREE.Mesh[] = []; room.scene.updateMatrixWorld(true); const parts: THREE.Mesh[] = []; room.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); }); parts.forEach(m => { { const n = (m.material as THREE.Material).name; if (n === 'glass' || n === 'leather') { m.geometry.applyMatrix4(m.matrixWorld); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.removeFromParent(); room.scene.add(m); clear(m.geometry, OLD); } m.material = baked((m.material as THREE.Material).name); box.push(m); } }); scene.add(room.scene);
+  const box: THREE.Mesh[] = []; room.scene.updateMatrixWorld(true); const parts: THREE.Mesh[] = []; room.scene.traverse(o => { if ((o as THREE.Mesh).isMesh) parts.push(o as THREE.Mesh); }); parts.forEach(m => { { const n = (m.material as THREE.Material).name; if (['glass', 'leather', 'lacquer', 'ivory', 'brass'].includes(n)) { m.geometry.applyMatrix4(m.matrixWorld); m.position.set(0, 0, 0); m.quaternion.identity(); m.scale.set(1, 1, 1); m.removeFromParent(); room.scene.add(m); clear(m.geometry, n === 'glass' || n === 'leather' ? [...OLD, PIANO] : [PIANO]); } m.material = baked((m.material as THREE.Material).name); box.push(m); } }); scene.add(room.scene); floorU.tShade.value = shade; scene.add(piano.build(grand, strings));
   const pm = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), new THREE.ShaderMaterial({ uniforms: { t: { value: paint }, k: paintU }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec2 u;uniform sampler2D t;uniform float k;void main(){vec3 c=pow(texture2D(t,u).rgb,vec3(2.2));vec2 e=1./vec2(1536.,1024.);float a=dot(texture2D(t,u+vec2(0.,e.y)).rgb-texture2D(t,u-vec2(0.,e.y)).rgb,vec3(.33));c*=1.+a*-1.6;c*=vec3(1.,.93,.82);c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),.10);float lamp=mix(.66,1.05,smoothstep(0.,1.,u.y))*(1.-.35*pow(abs(u.x-.5)*2.,2.));gl_FragColor=vec4((c*lamp+vec3(1.,.8,.55)*max(0.,-a)*.06)*k*.44,1.);}` }));
   pm.position.set(7.885, 2.05, 4.75); pm.rotation.y = -Math.PI / 2; scene.add(pm);
   still3 = new Still(sheet, boxTex, tableTex, stillK, bake.uSky); scene.add(still3.group); scene.add(frame3d());
-  size(); track = Math.max(1, maxS()); shot(.45, 1); city.render(R, cam, dir, true);
+  size(); track = Math.max(1, maxS()); shot(.45, 1); city.render(R, cam, dir, true); city.around(R);
   const cr = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 50, cr); cc.position.set(1.6, 1.5, 3.6); hero.group.visible = false; floor.visible = false; cc.update(R, scene); floor.visible = true; hero.group.visible = true;
   const env = new THREE.PMREMGenerator(R).fromCubemap(cr.texture).texture; box.forEach(m => { (m.material as THREE.MeshStandardMaterial).envMap = env; });
   await R.compileAsync(scene, cam); for (const s of [.05, .3, .5, .9]) draw(s, 1, 0); was = 0; // every shader and texture is ready before the curtain rises
