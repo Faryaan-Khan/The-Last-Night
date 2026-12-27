@@ -1,8 +1,21 @@
 import { HASH } from './shared';
-/** Drops left on the window. Works in metres on the pane; each one is a small lens showing the city upside down. */
+/** The window: glass with the room in it, and drops left outside. Works in metres on the pane; each one is a small lens showing the city upside down. */
 export const glassVert = `varying vec3 vW,vTan;varying vec2 vP;uniform vec2 uSize;void main(){vP=uv*uSize;vTan=normalize(mat3(modelMatrix)*vec3(1.,0.,0.));vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 export const glassFrag = (taps: number) => `precision highp float;varying vec3 vW,vTan;varying vec2 vP;
-uniform sampler2D tCity;uniform float uT,uFocus,uGain,uWarm;uniform vec4 uF;${HASH}
+uniform sampler2D tCity,tRoom,tMan;uniform float uT,uFocus,uGain,uWarm,uYaw,uPitch,uStart;uniform vec4 uF,uMan;uniform vec3 uIn;uniform mat4 uRoom;${HASH}
+float man(vec2 h,float lod){vec2 q=vec2(h.x/uMan.w+.5,h.y/uMan.z);if(q.y<0.||q.y>1.)return 0.;return textureLod(tMan,q,lod).a*step(0.,q.x)*step(q.x,1.);}
+/* The room behind us, seen in the pane. Two sheets of glass give two images a finger apart, no sheet is perfectly flat,
+   and each one hangs at its own slight angle, so the picture steps a little from pane to pane. */
+vec3 mirror(vec3 w,vec3 dir,vec3 n,vec2 q,float id){
+  vec2 tilt=(vec2(h1(vec2(id,3.1)),h1(vec2(id,7.7)))-.5)*.012+(vec2(vn(q*1.1+id*5.),vn(q*.8+id*9.+4.))-.5)*.010;
+  vec4 p=uRoom*vec4(w,1.);vec2 uv=p.xy/p.w+tilt;vec2 e=vec2(.0035,.0012);
+  vec3 r=min(textureLod(tRoom,uv,.6).rgb,vec3(3.))*.62+min(textureLod(tRoom,uv+e,1.2).rgb,vec3(3.))*.38;
+  vec3 d=reflect(dir,n)+vTan*tilt.x,N=vec3(sin(uYaw),0.,cos(uYaw)),X=vec3(cos(uYaw),0.,-sin(uYaw)),P=vec3(uMan.x,0.,uMan.y);float k=dot(P-w,N)/dot(d,N);
+  if(k>0.){vec3 H=w+d*k;vec2 h=vec2(dot(H-P,X),H.y);float b=man(h,2.8);if(b>.01){
+      // his front faces the city, so in the glass he is a soft shape lit by it, brightest at the shoulders and shirt
+      vec3 cloth=textureLod(tMan,vec2(h.x/uMan.w+.5,h.y/uMan.z),3.5).rgb/max(b,.05);float folds=dot(cloth,vec3(.33)),round_=smoothstep(.25,1.,man(h,6.));
+      r=mix(r,(uIn+vec3(.02,.022,.028))*(.03+.17*min(folds,.4))*(.45+.75*round_)*(.35+.65*smoothstep(.1,1.5,h.y)),b);}}
+  return r;}
 vec3 city(vec3 d,float lod){d=normalize(d);vec2 q=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));vec2 uv=(q-uF.xz)/(uF.yw-uF.xz);return min(textureLod(tCity,clamp(uv,.003,.997),lod).rgb,vec3(24.));}
 // one layer of resting drops. returns lens offset (xy), cover (z), rim (w)
 vec4 beads(vec2 p,float cell,float big,float keep,float soft){
@@ -35,5 +48,11 @@ void main(){
   float fr=pow(1.-abs(dot(dir,cross(vTan,up))),4.);col*=1.-.5*fr;
   // the lamp behind us, faint in the pane
   col+=vec3(1.,.55,.26)*uWarm*.005*smoothstep(3.2,5.,vW.y)*(1.+.4*vn(p*.7));
+  // glass itself: a clear green-grey body, a stronger mirror at a slant, and a polished edge and dark seal where it meets the frame
+  vec3 n=cross(vTan,up);n*=-sign(dot(n,dir));float u=(abs(vTan.x)>.5?vW.x+8.:vW.z-uStart)/uPitch,id=floor(u)+(abs(vTan.x)>.5?0.:20.),ex=min(fract(u),1.-fract(u))*uPitch-.0275,ey=min(vW.y-.06,4.9-vW.y),edge=min(ex,ey);
+  float c1=clamp(-dot(dir,n),0.,1.),mirrorK=.10+.80*pow(1.-c1,4.);col*=vec3(.955,.985,.972);
+  float dust=.5+.5*vn(p*vec2(2.3,.7)+3.);vec3 veil=city(dir,6.);col+=veil*.018*dust;
+  col=col*(1.-mirrorK*.55)+mirror(vW,dir,n,p,id)*mirrorK*1.25;
+  float fw=dist*.0009;col+=(veil*.30+uIn*.05)*vec3(.72,1.,.90)*(smoothstep(.016+fw,.012,edge)*smoothstep(.007-fw,.010,edge))*min(1.,.004/fw);col*=mix(.25,1.,smoothstep(.0,.008+fw,edge));
   gl_FragColor=vec4(col*uGain,1.);
 }`;

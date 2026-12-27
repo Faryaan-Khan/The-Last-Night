@@ -31,9 +31,13 @@ const city = new City(shells, depth);
 [[40, 265, -740], places.klt, places.mk].forEach((p, i) => city.plate.uAt.value[i].set(Math.atan2(p[0], -p[2]), Math.atan2(p[1], Math.hypot(p[0], p[2]))));
 
 // ---------- the room ----------
+const SIDE_PITCH = 2.6175;
 const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 1 }, uF: view };
-const pane = (w: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, 5), new THREE.ShaderMaterial({ uniforms: { ...glassU, uSize: { value: new THREE.Vector2(w, 5) } }, vertexShader: glassVert, fragmentShader: glassFrag(phone ? 8 : 16) }));
-const glass = pane(16); glass.position.set(0, 2.5, 0); const side = pane(10.5); side.position.set(-8, 2.5, 5.25); side.rotation.y = Math.PI / 2; scene.add(glass, side);
+// the room as each glass wall sees it, drawn small from the mirrored camera
+const half = () => new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+const inGlass = [half(), half()].map(target => ({ target, m: { value: new THREE.Matrix4() } })), manU = { tMan: { value: null as THREE.Texture | null }, uMan: { value: new THREE.Vector4(0, 1.35, 1, 1) }, uYaw: { value: 0 }, uIn: { value: new THREE.Vector3() } };
+const pane = (w: number, i: number, pitch: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, 5), new THREE.ShaderMaterial({ uniforms: { ...glassU, ...manU, tRoom: { value: inGlass[i].target.texture }, uRoom: inGlass[i].m, uPitch: { value: pitch }, uStart: { value: .03 }, uSize: { value: new THREE.Vector2(w, 5) } }, vertexShader: glassVert, fragmentShader: glassFrag(phone ? 8 : 16) }));
+const glass = pane(16, 0, 3.2); glass.position.set(0, 2.5, 0); const side = pane(10.5, 1, SIDE_PITCH); side.position.set(-8, 2.5, 5.25); side.rotation.y = Math.PI / 2; scene.add(glass, side);
 const bake = { uA: { value: null as THREE.Texture | null }, uB: { value: null as THREE.Texture | null }, uKA: { value: 1 }, uKB: { value: 0 }, uSky: { value: new THREE.Vector3() } };
 const LOOK: Record<string, [number, number]> = { plaster: [.8, 0], ceiling: [.9, 0], walnut: [.42, 0], blackmetal: [.35, .6], brass: [.30, 1], lacquer: [.05, 0], leather: [.42, 0], rug: [.95, 0], stone: [.32, 0], ivory: [.3, 0], glass: [.04, 0], glow: [1, 0], shade: [.95, 0], bulb: [1, 0] };
 // linen lit from behind by the bulb: uneven threads, a stitched seam, darker hems; and the bulb itself
@@ -42,13 +46,26 @@ const GLOWS: Record<string, string> = {
     float r=length(lp.xz),halo=exp(-pow((hy-.125)*7.2,2.));bool inside=dot(vWn.xz,lp.xz)<0.;float hem=smoothstep(.016,.011,hy)+smoothstep(.284,.289,hy),seam=smoothstep(.022,.008,abs(an2-2.2)*r/.2);
     vec3 lin=mix(vec3(1.,.40,.115),vec3(1.,.66,.34),halo)*(.26+1.05*halo)*(.70+.42*th)*(1.-.45*slub)*(1.-.42*hem)*(1.-.30*seam);totalEmissiveRadiance=(inside?vec3(1.,.72,.42)*(.7+1.6*halo)*(.8+.3*th):lin)*min(uKA*.24,1.15);`,
   bulb: 'totalEmissiveRadiance=vec3(1.,.74,.42)*(2.+5.*pow(max(0.,dot(normalize(vWn),normalize(cameraPosition-vWp))),2.));' };
+// Anodised window frames: brushed along their length, with a softened edge and a rubber seam. They mirror the live city, so a
+// firework runs down the side of every post.
+GLOWS.blackmetal = `if(vWp.z<.13||vWp.x<-7.86){
+  bool f=vWp.z<.13&&vWp.x>-7.9,post=vWp.y>.062&&vWp.y<4.898;vec3 n0=normalize(vWn),I=normalize(vWp-cameraPosition),ax=f?vec3(1.,0.,0.):vec3(0.,0.,1.);
+  float c=post?(f?mod(vWp.x+8.+1.6,3.2)-1.6:mod(vWp.z-.03+PITCH*.5,PITCH)-PITCH*.5)/.0275:(vWp.y<2.?(vWp.y-.03)/.03:(vWp.y-4.95)/.05),px=length(fwidth(vWp));
+  vec3 cross_=post?ax:vec3(0.,1.,0.);bool face=abs(dot(n0,f?vec3(0.,0.,1.):vec3(1.,0.,0.)))>.7;
+  vec2 br=post?vec2((f?vWp.x+vWp.z:vWp.z+vWp.x),vWp.y):vec2(vWp.y+(f?vWp.z:vWp.x),f?vWp.x:vWp.z);
+  float fine=1.-smoothstep(.0012,.004,px),g=mix(.5,vn(vec2(br.x*1500.,br.y*9.)),fine)*.6+vn(vec2(br.x*330.,br.y*2.3))*.4,wear=vn(br.yx*vec2(3.,40.))*.6+vn(br.yx*vec2(11.,90.))*.4;
+  vec3 n=normalize(n0+(face?cross_*sign(c)*smoothstep(.62,1.,abs(c))*.95:vec3(0.))+cross_*(g-.5)*.10);vec3 r=reflect(I,n);
+  float out_=smoothstep(-.10,.25,f?-r.z:-r.x);vec2 q=vec2(atan(r.x,-r.z),asin(clamp(r.y,-1.,1.))),uv=clamp((q-uF.xz)/(uF.yw-uF.xz),.01,.99);vec3 town=min(textureLod(tCity,uv,4.).rgb*.6+textureLod(tCity,uv,6.).rgb*.7,vec3(5.));
+  float fr=.34+.66*pow(1.-clamp(-dot(I,n),0.,1.),5.);vec3 metal=vec3(.60,.57,.54)*(.62+.55*g)*(.85+.30*wear);
+  vec3 lampD=normalize(vec3(6.6,1.62,1.7)-vWp);float ll=length(vec3(6.6,1.62,1.7)-vWp);vec3 inside=(uIn+.05)*.13*(1.+1.2*smoothstep(1.2,0.,vWp.y))+vec3(1.,.60,.30)*(.9*pow(max(0.,dot(r,lampD)),14.)+.10*max(0.,dot(n,lampD)))/(1.+ll*ll*.10);
+  vec3 body=metal*fr*mix(inside,town,out_);float seam=face&&post?smoothstep(.10+px*14.,.03,abs(c))*clamp(.004/max(px,.0005),0.,1.):0.;totalEmissiveRadiance=(totalEmissiveRadiance*.6*(.7+.6*g)+body)*(1.-.75*seam);}`.replaceAll('PITCH', SIDE_PITCH.toFixed(4));
 let BAKE = [1, 1];
 function baked(name: string) {
   const [rough, metal] = LOOK[name] || [.7, 0], matt = ['rug', 'plaster', 'ceiling', 'shade', 'bulb'].includes(name);
   const m = new THREE.MeshStandardMaterial({ color: metal ? (name === 'brass' ? 0xc08a48 : 0x222226) : 0x000000, roughness: rough, metalness: metal, envMapIntensity: matt ? 0 : 1 });
   m.customProgramCacheKey = () => name; // each surface has its own grain, so it needs its own program
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, bake); s.vertexShader = 'varying vec2 vL;varying vec3 vWn,vWp;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=uv;vWn=mat3(modelMatrix)*normal;vWp=(modelMatrix*vec4(position,1.)).xyz;');
+    Object.assign(s.uniforms, bake, name === 'blackmetal' ? { tCity: glassU.tCity, uF: view, uIn: manU.uIn } : {}); s.vertexShader = 'varying vec2 vL;varying vec3 vWn,vWp;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=uv;vWn=mat3(modelMatrix)*normal;vWp=(modelMatrix*vec4(position,1.)).xyz;');
     // baked light for the room as it stands, plus the sky's flicker falling off with distance from the glass
     const SURF: Record<string, string> = {
       // oiled walnut: long streaks along the piece, darker rings, open pores
@@ -68,13 +85,13 @@ function baked(name: string) {
       ceiling: 'gd=.94+.12*vn(vWp.xz*2.);',
       brass: 'float g=vn(vec2((vWp.x+vWp.z)*30.,vWp.y*700.))*.6+vn(vWp.xz*260.+vWp.y*90.)*.4,age=vn(vWp.xz*14.+vWp.y*9.);gr=.7+.9*g*age+.3*age;gc=mix(vec3(.30,.21,.12),vec3(.62,.50,.34),age);',
       stone: 'float g=vn(vWp.xz*2.4+vWp.y)+.5*vn(vWp.xz*7.)+.25*vn(vWp.xz*19.+vWp.y*9.);gd=.65+.4*g+.7*smoothstep(.035,.0,abs(g-.86));gr=.7+.4*g;' };
-    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;float gd=1.,gr=1.;vec3 gc=vec3(1.);\n' + HASH + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `{${SURF[name] || ''}}\n#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*gr,.03,1.);`).replace('#include <emissivemap_fragment>',
+    s.fragmentShader = `varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;${name === 'blackmetal' ? 'uniform sampler2D tCity;uniform vec4 uF;uniform vec3 uIn;' : ''}float gd=1.,gr=1.;vec3 gc=vec3(1.);\n` + HASH + '\n' + s.fragmentShader.replace('#include <roughnessmap_fragment>', `{${SURF[name] || ''}}\n#include <roughnessmap_fragment>\nroughnessFactor=clamp(roughnessFactor*gr,.03,1.);`).replace('#include <emissivemap_fragment>',
       `vec3 la=texture2D(uA,vL).rgb*sqrt(gd*gc),lb=texture2D(uB,vL).rgb*sqrt(gd);vec3 lp=vWp-vec3(6.6,1.62,1.7);float ld=dot(lp,lp);vec3 room=la*la*float(${BAKE[0]});room*=uKA*(1.+vec3(3.4,2.1,1.05)*1.5/(ld+.55));room=mix(room,vec3(dot(room,vec3(.3,.6,.1)))*vec3(1.12,.98,.82),.30);room/=1.+max(room.r,max(room.g,room.b))*.9;totalEmissiveRadiance+=room+lb*lb*uKB*float(${BAKE[1]});
 ${GLOWS[name] || ''}vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
   }; return m;
 }
 const mir = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirCam = new THREE.PerspectiveCamera();
-const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() }, tMan: { value: null as THREE.Texture | null }, uMan: { value: new THREE.Vector4(0, 1.35, 1, 1) }, uYaw: { value: 0 }, uIn: { value: new THREE.Vector3() } };
+const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() }, ...manU };
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.ShaderMaterial({ uniforms: floorU, vertexShader: `uniform mat4 m;varying vec4 p;varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;p=m*q;gl_Position=projectionMatrix*viewMatrix*q;}`,
   // Polished stone. The man is traced into it here rather than drawn into the blurred mirror picture, so his reflection is sharp
   // where he touches the floor and softens with distance, and he blocks the light of the city the way a body does.
@@ -118,6 +135,16 @@ let still3: Still | undefined; const stillK = { value: 0 }, OLD = [new THREE.Box
 const thread = $('#mute path'); let drawn = '';
 shells.onLaunch = (burst, site, size, p) => { if (entered) score?.shell(burst - clock, site, size, [p.x, p.y, p.z].map(v => v / 800) as [number, number, number]); };
 let was = 0, clock = 0;
+const backCam = new THREE.PerspectiveCamera(), seenBy = new THREE.Frustum(), HALF = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
+/** What the glass walls reflect: the furnished room without floor, figure or glass. Only for walls the camera can see. */
+function mirrorWalls() {
+  cam.updateMatrixWorld(); seenBy.setFromProjectionMatrix(Q.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const see = [glass, side].map(g => seenBy.intersectsObject(g)); glass.visible = side.visible = floor.visible = hero.group.visible = false;
+  inGlass.forEach(({ target, m }, i) => {
+    if (!see[i]) return; const p = cam.position; if (i) { backCam.position.set(-16 - p.x, p.y, p.z); backCam.lookAt(-16 - look.x, look.y, look.z); } else { backCam.position.set(p.x, p.y, -p.z); backCam.lookAt(look.x, look.y, -look.z); }
+    backCam.updateMatrixWorld(); backCam.projectionMatrix.copy(cam.projectionMatrix); backCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse); m.value.copy(HALF).multiply(backCam.projectionMatrix).multiply(backCam.matrixWorldInverse); R.setRenderTarget(target); R.render(scene, backCam);
+  });
+  glass.visible = side.visible = floor.visible = hero.group.visible = true;
+}
 function draw(s: number, t: number, dt: number) {
   clock = t;
   shot(s, t);
@@ -136,6 +163,7 @@ function draw(s: number, t: number, dt: number) {
   stillK.value = mix(.65, 1.9, pic); still3?.face(cam.position); hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
   hero.u.uBounce.value.set(.10, .085, .08).addScaledVector(sky, .30); floorU.uYaw.value = hero.group.rotation.y; floorU.uIn.value.set(.20, .16, .15).addScaledVector(sky, .55);
   city.render(R, cam, dir);
+  mirrorWalls();
   mirCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirCam.up.set(0, -1, 0); mirCam.lookAt(look.x, -look.y, look.z); mirCam.updateMatrixWorld(); mirCam.projectionMatrix.copy(cam.projectionMatrix); mirCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
   floorU.m.value.copy(Q.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)).multiply(mirCam.projectionMatrix).multiply(mirCam.matrixWorldInverse); floor.visible = hero.group.visible = false; R.setRenderTarget(mir); R.render(scene, mirCam); floor.visible = hero.group.visible = true; R.setRenderTarget(null);
   finish.uT.value = calm ? .3 : t; finish.uFade.value = intro; comp.render();
@@ -143,7 +171,7 @@ function draw(s: number, t: number, dt: number) {
 }
 function size() {
   const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
-  const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
+  const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); for (const g of inGlass) g.target.setSize(Math.round(w * pr * m * .8), Math.round(h * pr * m * .8)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
 // However hard someone scrolls, the camera keeps to a walking pace: the whole film takes at least thirteen seconds.
 // The scrollbar may run ahead a little; once it rests it is brought back to where the film really is.
