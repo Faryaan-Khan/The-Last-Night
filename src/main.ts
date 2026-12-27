@@ -6,7 +6,7 @@ import { Fireworks } from './fireworks';
 import { Gate } from './gate';
 import { Hero } from './hero';
 import { glassFrag, glassVert } from './rain';
-import { Score } from './score';
+import { Score, preload } from './score';
 import { HASH, calm, clamp, mix, phone, ss, still, view } from './shared';
 import places from './places.json';
 
@@ -82,6 +82,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group);
 const { comp, u: finish } = film(R, scene, cam);
+comp.addPass(gate.pass);
 
 // ---------- camera: scroll position, where it stands, what it looks at, lens ----------
 type Key = [number, number[], number[], number];
@@ -102,9 +103,10 @@ function shot(s: number, t: number) {
 const lines = [...document.querySelectorAll<HTMLElement>('.line')].map(e => ({ e, a: +e.dataset.in!, b: +e.dataset.out!, on: false })), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
 let score: Score | undefined, entered = false, intro = 0; const MIDNIGHT = .455, paintU = { value: .1 };
 const thread = $('#mute path'); let drawn = '';
-shells.onBurst = (site, size) => score?.boom(site, size);
-let was = 0;
+shells.onLaunch = (burst, site, size, p) => { if (entered) score?.shell(burst - clock, site, size, Math.atan2(p.x, -p.z)); };
+let was = 0, clock = 0;
 function draw(s: number, t: number, dt: number) {
+  clock = t;
   shot(s, t);
   // the last ten seconds of the year run with the scroll; at zero the whole sky goes up
   const count = clamp((MIDNIGHT - s) / .0105, 0, 11), after = ss(MIDNIGHT, MIDNIGHT + .02, s), party = after * (1 - .45 * ss(.60, .75, s));
@@ -144,8 +146,8 @@ addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 function frame(ms: number) {
   const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
   const v = (follow(ms) - sNow) * (calm ? 9 : 2.6); sNow += TOP_SPEED * Math.tanh(v / TOP_SPEED) * dt; ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
-  if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 4); gate.frame(t, dt); }
-  if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow); if (score) { // one thread, pinned at both ends, that the sound sets swinging
+  if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 2.2); } gate.frame(t, dt);
+  if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow, Math.atan2(dir.x, -dir.z), clamp((MIDNIGHT - sNow) / .0105, 0, 11)); if (score) { // one thread, pinned at both ends, that the sound sets swinging
     const v = score.levels(dt); let d = 'M0 10';
     for (let i = 1; i <= 32; i++) { const x = i / 32, pin = Math.sin(Math.PI * x); d += `L${(x * 40).toFixed(1)} ${(10 + pin * (v[3] * 6.5 * Math.sin(x * 8 - t * 5) + v[1] * 3.4 * Math.sin(x * 17 + t * 7.5) + v[5] * 1.8 * Math.sin(x * 33 - t * 12))).toFixed(1)}`; }
     if (d !== drawn) thread.setAttribute('d', drawn = d);
@@ -172,11 +174,11 @@ function frame3d() {
 
 // ---------- loading ----------
 const say = (t: string) => { $('#load').textContent = t; }, tl = new THREE.TextureLoader();
-let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 11); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
+let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { gate.loaded(.9 * ++got / 12); t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
 (async () => {
   BAKE = (await fetch(A + 'meta.json').then(r => r.json())).bake; const z = phone ? '-phone.webp' : '.webp';
-  const [plate, show, glow, flash, dist, a, b, paint, man, rim, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
-  for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; depth.value = dist; hero.u.tMan.value = man; hero.u.tRim.value = rim; bake.uA.value = a; bake.uB.value = b; city.drawText();
+  const [plate, show, glow, flash, dist, heaven, a, b, paint, man, rim, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('sky.webp'), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
+  for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; city.plate.tSky.value = heaven; depth.value = dist; hero.u.tMan.value = man; hero.u.tRim.value = rim; bake.uA.value = a; bake.uB.value = b; city.drawText();
   const box: THREE.Mesh[] = []; room.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = baked((m.material as THREE.Material).name); box.push(m); } }); scene.add(room.scene);
   const pm = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), new THREE.ShaderMaterial({ uniforms: { t: { value: paint }, k: paintU }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec2 u;uniform sampler2D t;uniform float k;void main(){vec3 c=pow(texture2D(t,u).rgb,vec3(2.2));vec2 e=1./vec2(1536.,1024.);float a=dot(texture2D(t,u+vec2(0.,e.y)).rgb-texture2D(t,u-vec2(0.,e.y)).rgb,vec3(.33));c*=1.+a*-1.6;c*=vec3(1.,.93,.82);c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),.10);float lamp=mix(.66,1.05,smoothstep(0.,1.,u.y))*(1.-.35*pow(abs(u.x-.5)*2.,2.));gl_FragColor=vec4((c*lamp+vec3(1.,.8,.55)*max(0.,-a)*.06)*k*.44,1.);}` }));
@@ -186,12 +188,17 @@ let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(
   const cr = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 50, cr); cc.position.set(1.6, 1.5, 3.6); hero.group.visible = false; floor.visible = false; cc.update(R, scene); floor.visible = true; hero.group.visible = true;
   const env = new THREE.PMREMGenerator(R).fromCubemap(cr.texture).texture; box.forEach(m => { (m.material as THREE.MeshStandardMaterial).envMap = env; });
   await R.compileAsync(scene, cam); for (const s of [.05, .3, .5, .9]) draw(s, 1, 0); was = 0; // every shader and texture is ready before the curtain rises
-  document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false; gate.loaded(1); gate.start();
-  if (still && location.search.includes('gate')) { intro = 1; (window as any).__gate = (t: number) => { for (let i = 0; i < 120; i++) gate.frame(t - 2 + i / 60, 1 / 60); draw(0, t, .016); }; return; }
-  if (still) { entered = true; intro = 1; $('#gate').remove(); let T = 0; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
+  document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false; gate.loaded(1); gate.start(); if (!still) preload(A);
+  if (still && location.search.includes('gate')) { intro = 1; (window as any).__gate = (t: number, pen = 2, go = 0) => { gate.pose(t, pen, go); draw(0, t, .016); }; return; }
+  if (still) { entered = true; intro = 1; gate.pass.enabled = false; $('#gate').remove(); let T = 0; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
   last = performance.now() / 1000; requestAnimationFrame(frame);
 })().catch(e => { console.error(e); say('The scene did not load. Check your connection and reload the page.'); });
 $('#go').addEventListener('click', e => {
-  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; was = 0; sNow = goal = bar = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS()); gate.leave();
-  const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return; const loud = b.dataset.sound === '1'; score = new Score(A, loud);
+  // with sound, the name is written once more so it can be heard: browsers keep a page silent until the first click
+  if (loud && !calm) Promise.race([score.silver, new Promise(r => setTimeout(r, 900))]).then(() => gate.again(enter)); else enter();
 });
+function enter() {
+  entered = true; was = 0; sNow = goal = bar = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS()); gate.leave();
+  const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
+}

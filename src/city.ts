@@ -6,7 +6,7 @@ import { Facades } from './facades';
 import WALLS from './walls.json';
 
 type Wall = { p: number[][]; w: number; h: number; text: 'tall' | 'stack' | 'year'; mode: number };
-const dither = `(h1(gl_FragCoord.xy*.37+uT)-.5)`;
+const dither = `(grain(gl_FragCoord.xy+floor(fract(uT)*911.))-.5)`;
 
 /**
  * The night outside. Buildings come from one long Blender render; everything that moves is added live:
@@ -16,7 +16,7 @@ export class City {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera();
   depth: { value: THREE.Texture | null } = { value: null };
   target: THREE.WebGLRenderTarget; facades: Facades; drones: Drones;
-  plate = { tPlate: { value: null as THREE.Texture | null }, tShow: { value: null as THREE.Texture | null }, tGlow: { value: null as THREE.Texture | null }, tFlash: { value: null as THREE.Texture | null }, tDepth: this.depth,
+  plate = { tPlate: { value: null as THREE.Texture | null }, tShow: { value: null as THREE.Texture | null }, tGlow: { value: null as THREE.Texture | null }, tFlash: { value: null as THREE.Texture | null }, tSky: { value: null as THREE.Texture | null }, tDepth: this.depth,
     uF: view, uAll: { value: FULL }, uT: { value: 0 }, uShow: { value: 1 }, uParty: { value: 0 }, uL: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uSmoke: { value: new THREE.Vector3() }, uAt: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] } };
   walls: { u: Record<string, THREE.IUniform>; tex: THREE.CanvasTexture; c: HTMLCanvasElement; wall: Wall }[] = [];
   private digits = document.createElement('canvas'); private digitTex = new THREE.CanvasTexture(this.digits);
@@ -26,7 +26,7 @@ export class City {
     this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false }); this.target.texture.anisotropy = 4;
     const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.plate, depthTest: false, depthWrite: false,
       vertexShader: `varying vec2 q;uniform vec4 uF;void main(){q=mix(uF.xz,uF.yw,uv);gl_Position=vec4(position.xy,0.,1.);}`,
-      fragmentShader: `varying vec2 q;uniform sampler2D tPlate,tShow,tGlow,tFlash,tDepth;uniform float uT,uShow,uParty;uniform vec3 uL[3],uSmoke;uniform vec2 uAt[3];uniform vec4 uAll;${HASH}${DEPTH}
+      fragmentShader: `varying vec2 q;uniform sampler2D tPlate,tShow,tGlow,tFlash,tDepth,tSky;uniform float uT,uShow,uParty;uniform vec3 uL[3],uSmoke;uniform vec2 uAt[3];uniform vec4 uAll;${HASH}${DEPTH}
       vec3 ramp(vec3 a,vec3 b,vec3 c,float x){return x<.5?mix(a,b,smoothstep(0.,1.,x*2.)):mix(b,c,smoothstep(0.,1.,x*2.-1.));}
       // celebration colours, after photographs of the real towers
       vec3 lights(float lon,float v,float near){
@@ -41,7 +41,9 @@ export class City {
         float sweep=pow(.5+.5*sin(v*9.-uT*1.1+smoothstep(${(-2.8 * D2R).toFixed(4)},${(2.2 * D2R).toFixed(4)},lon)*1.6),10.);c+=vec3(1.,.55,.25)*sweep*.55;
         float glint=step(.988-.05*uParty,h1(floor(vec2(lon*2600.,v*150.))+floor(uT*7.)));return c*1.25+vec3(1.,.95,.85)*glint*(.8+3.*uParty)*smoothstep(.2,.5,v)*near;}
       void main(){
-        vec2 u=(q-uAll.xz)/(uAll.yw-uAll.xz);vec3 c=texture2D(tPlate,u).rgb+${dither}*.007;c=max(c,0.);c=c*c*c*6.;float d=texture2D(tDepth,u).r,sky=step(.995,d);
+        vec2 u=(q-uAll.xz)/(uAll.yw-uAll.xz);vec3 c=texture2D(tPlate,u).rgb;float d=texture2D(tDepth,u).r,sky=step(.995,d);
+        // eight bits leave blocks in the dark sky: there, and in the far haze, take the smooth copy
+        vec3 air=texture2D(tSky,u).rgb*.251+.0784,df=abs(c-air);c=mix(c,air,smoothstep(.062,.034,max(df.r,max(df.g,df.b)))*smoothstep(.70,.80,d));c+=${dither}*.007;c=max(c,0.);c=c*c*c*6.;
         float l=max(c.r,max(c.g,c.b));
         vec2 g=floor(u*vec2(900.,570.));float r=h1(g);c*=1.-.8*step(.97,r)*smoothstep(.35,.8,sin(uT*(.10+r*.2)+r*90.))*step(.12,l)*(1.-sky); // a few rooms go dark or come alive
         c*=1.+.12*sin(uT*4.+r*60.)*(1.-sky)*smoothstep(.72,.9,d); // distant lamps shimmer in warm air

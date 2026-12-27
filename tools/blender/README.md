@@ -4,9 +4,9 @@ Python 3.13 with `bpy`, `numpy`, `scipy`, `pillow`, `pyarrow`, `s3fs` and `shape
 
 1. `python fetch.py` downloads the map data for central Kuala Lumpur.
 2. `PASS=base python city.py 5632 16` renders the city. `PASS=show` renders only the lamps that change colour, and `PASS=flash` renders what fireworks in three places would light up.
-3. `python finish.py` adds haze and glow and writes the web files.
+3. `python finish.py` adds haze and glow and writes the web files. `python sky.py ../../public/a/` then makes the smooth copy of the sky.
 4. `python places.py` writes the positions of the facades and towers used by the page.
-5. `python interior.py 2048 48` bakes the penthouse, and `python lightmaps.py` writes its light for the page. `python score.py` makes the music and rain, and `python shells.py <folder>` cuts the fireworks from real recordings.
+5. `python interior.py 2048 48` bakes the penthouse, and `python lightmaps.py` writes its light for the page. `python score.py` makes the music and rain, and `python shells.py <folder>` cuts the fireworks from real recordings. `python silver.py <folder>` makes the sound of the name being written and `python tick.py <folder>` the countdown.
 6. `python lagoon.py photo.jpg day.png` and `python strokes.py day.png ../../public/a/painting.webp` paint Le Morne.
 7. `python figure.py picture.png ../../public/a/` cuts out the figure and works out where rim light lands.
 

@@ -18,7 +18,8 @@ export class Fireworks {
   smoke = [0, 0, 0];
   /** the six newest bursts, for glass to mirror: seed, age, reach in metres, site; and their colour */
   seen = Array.from({ length: 6 }, () => new THREE.Vector4(0, -1, 0, 0)); seenColour = Array.from({ length: 6 }, () => new THREE.Vector3());
-  onBurst?: (site: number, size: number) => void;
+  /** told as soon as a shell goes up: when it will burst, which site, how big, and where it stands */
+  onLaunch?: (burst: number, site: number, size: number, at: THREE.Vector4) => void;
   private place = Array.from({ length: SLOTS }, () => new THREE.Vector4(0, 0, 0, -99));
   private tint = Array.from({ length: SLOTS }, () => new THREE.Vector4());
   private form = Array.from({ length: SLOTS }, () => new THREE.Vector4());
@@ -77,7 +78,7 @@ export class Fireworks {
     const j = () => (this.rnd() - .5) * 2, R = S.size * big * (.65 + .6 * this.rnd()), drag = k === 2 ? 1.05 : 1.75;
     this.place[i].set(S.at[0] + j() * S.spread[0], S.at[1] + j() * S.spread[1], S.at[2] + j() * S.spread[2], t + 1.5);
     this.tint[i].set(c[0], c[1], c[2], (.75 + .4 * this.rnd()) * (phone ? 1.3 : 1)); this.form[i].set(k, k === 2 ? 4.6 : k === 5 ? 3.6 : 2.3 + this.rnd() * .8, R * drag, Math.min(260, S.at[1] + 150));
-    this.site[i] = site; this.heard[i] = false;
+    this.site[i] = site; this.heard[i] = false; this.onLaunch?.(t + 1.5, site, this.form[i].z / 150, this.place[i]);
   }
 
   /** @param rate shells per second across the city */
@@ -90,7 +91,7 @@ export class Fireworks {
       const age = t - this.place[i].w; if (age < 0 || age > 5) continue; const s = this.site[i], c = this.tint[i];
       const e = (Math.exp(-age * 9) * 2.2 + Math.exp(-age * 1.5) * .8) * (this.form[i].z / 150);
       this.light[s].x += (c.x * .8 + .2) * e; this.light[s].y += (c.y * .8 + .18) * e; this.light[s].z += (c.z * .8 + .14) * e;
-      if (!this.heard[i]) { this.heard[i] = true; this.smoke[s] = Math.min(1, this.smoke[s] + .085); this.onBurst?.(s, this.form[i].z / 150); }
+      if (!this.heard[i]) { this.heard[i] = true; this.smoke[s] = Math.min(1, this.smoke[s] + .085); }
     }
     let n = 0;
     for (let j = 1; j <= SLOTS && n < 6; j++) { const i = (this.next - j + SLOTS) % SLOTS, age = t - this.place[i].w; if (age < 0 || age > 3.2) continue; const c = this.tint[i]; this.seen[n].set(this.place[i].x * .137 + i, age, this.form[i].z / 1.75, this.site[i]); this.seenColour[n++].set(c.x, c.y, c.z).multiplyScalar(c.w); }
