@@ -26,15 +26,16 @@ vec3 around(vec3 p,vec3 d,float lod){float t;int w=hit(p,d,t);vec3 h=p+d*t;if(w<
   // polished stone: a dark slab with the window in it once more
   vec3 r=vec3(d.x,-d.y,d.z);float t2;h.y=.001;int w2=hit(h,r,t2);float fr=.09+.75*pow(1.-clamp(r.y,0.,1.),4.);return (w2<5?glassOr(h+r*t2,r,w2,lod+2.)+lamps(h,r):vec3(0.))*fr+uIn*.030/(1.+h.z*.35);}`;
 
-// kinds of surface in piano.bin: 0 lacquer, 1 iron plate, 2 brass, 3 ivory, 4 ebony, 5 leather, 6 felt, 7 paper, 8 glow
+// kinds of surface in piano.glb: 0 lacquer, 1 iron plate, 2 brass, 3 ivory, 4 ebony, 5 leather, 6 felt, 7 paper, 8 glow
 export class Piano {
   mesh?: THREE.Mesh; readonly box = PIANO; private u: Record<string, THREE.IUniform>;
   /** @param all the whole horizon in one small picture; @param city the sharp stretch in view; @param inside light in the room from the fireworks */
   constructor(all: THREE.Texture, city: THREE.Texture, inside: { value: THREE.Vector3 }, exposure: { value: number }) {
     this.u = { tAll: { value: all }, tCity: { value: city }, uF: view, uAll: { value: FULL }, uIn: inside, tTop: { value: null }, uTop: { value: 1 }, uSoft: { value: 1 }, uK: exposure };
   }
-  /** Unpack piano.bin: positions in twentieths of a millimetre, normals, soft light and the material of every corner. */
-  build(data: ArrayBuffer, top: THREE.Texture) {
+  /** Unpack piano.glb: positions in twentieths of a millimetre, normals, soft light and the material of every corner. */
+  build(file: ArrayBuffer, top: THREE.Texture) {
+    const data = file.slice(28 + new DataView(file).getUint32(12, true)); // past the container's two headers and its note
     const d = new DataView(data), n = d.getUint32(0, true), m = d.getUint32(4, true), f = [8, 12, 16, 20, 24, 28].map(o => d.getFloat32(o, true)), q = new Int16Array(data, 32, n * 4), nor = new Int8Array(data, 32 + n * 8, n * 4), lit = new Uint8Array(data, 32 + n * 12, n * 4), pos = new Float32Array(n * 3), kind = new Float32Array(n);
     for (let i = 0; i < n; i++) { for (let k = 0; k < 3; k++) pos[i * 3 + k] = f[k] + q[i * 4 + k] * f[3]; kind[i] = q[i * 4 + 3]; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(nor, 4), 3, 0, true)); g.setAttribute('lit', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(lit, 4), 3, 0, true)); g.setAttribute('kind', new THREE.BufferAttribute(kind, 1)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(data, 32 + n * 16, m), 1));

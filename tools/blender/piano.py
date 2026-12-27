@@ -1,10 +1,10 @@
 """The grand piano by the side window, built from the measures of a 2.1 m concert-room grand, with its light and its shadow.
 
 Local measures in metres: u to the pianist's right, h up, v from the keys towards the tail. `page` puts it in the room (x right, y up, z into the room).
-Run: python piano.py <out folder> [samples]. Writes piano.bin (shape and soft light), piano-top.webp (the strings and the iron
+Run: python piano.py <out folder> [samples]. Writes piano.glb (shape and soft light), piano-top.webp (the strings and the iron
 plate from above, path traced) and piano-floor.webp (what it takes away from the light on the floor).
 """
-import math, os, struct, sys
+import json, math, os, struct, sys
 import bpy, bmesh, numpy as np
 from mathutils import Vector
 from PIL import Image, ImageDraw
@@ -179,5 +179,8 @@ for o in web:
 pos, nor, col, mat, idx = map(np.concatenate, (pos, nor, col, mat, idx)); peak = float(np.percentile(col, 99.8)); assert base < 65536, base
 mid = (pos.min(0) + pos.max(0)) / 2; q = np.round((pos - mid) * 20000).astype('<i2')
 head = struct.pack('<2I6f', base, len(idx), *mid, 1 / 20000, peak, k)
-open(OUT + 'piano.bin', 'wb').write(head + np.concatenate([q, mat[:, None].astype('<i2')], 1).astype('<i2').tobytes() + np.concatenate([np.round(nor * 127).astype('i1'), np.zeros((base, 1), 'i1')], 1).tobytes() + np.concatenate([code(col, peak).astype('u1'), np.zeros((base, 1), 'u1')], 1).tobytes() + idx.astype('<u2').tobytes())
-print('vertices', base, 'triangles', len(idx) // 3, 'kB', os.path.getsize(OUT + 'piano.bin') // 1000, 'light peak', peak)
+body = head + np.concatenate([q, mat[:, None].astype('<i2')], 1).astype('<i2').tobytes() + np.concatenate([np.round(nor * 127).astype('i1'), np.zeros((base, 1), 'i1')], 1).tobytes() + np.concatenate([code(col, peak).astype('u1'), np.zeros((base, 1), 'u1')], 1).tobytes() + idx.astype('<u2').tobytes(); body += bytes(-len(body) % 4)
+# a glTF container with one plain buffer, because hosts know the .glb type
+note = json.dumps({'asset': {'version': '2.0'}, 'buffers': [{'byteLength': len(body)}]}).encode(); note += b' ' * (-len(note) % 4)
+open(OUT + 'piano.glb', 'wb').write(struct.pack('<4sII', b'glTF', 2, 28 + len(note) + len(body)) + struct.pack('<I4s', len(note), b'JSON') + note + struct.pack('<I4s', len(body), b'BIN\0') + body)
+print('vertices', base, 'triangles', len(idx) // 3, 'kB', os.path.getsize(OUT + 'piano.glb') // 1000, 'light peak', peak)
