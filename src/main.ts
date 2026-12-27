@@ -1,0 +1,149 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { City } from './city';
+import { film } from './film';
+import { Fireworks } from './fireworks';
+import { Hero } from './hero';
+import { glassFrag, glassVert } from './rain';
+import { Score } from './score';
+import { calm, clamp, mix, phone, ss, still, view } from './shared';
+import places from './places.json';
+
+const $ = <T extends HTMLElement>(q: string) => document.querySelector(q) as T, A = import.meta.env.BASE_URL + 'a/';
+document.body.classList.add('locked'); history.scrollRestoration = 'manual'; scrollTo(0, 0);
+const canvas = $<HTMLCanvasElement>('#view');
+let R: THREE.WebGLRenderer;
+try { R = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: still }); }
+catch { $('#load').textContent = 'This browser cannot draw 3D. Please open the page in a current version of Chrome, Edge, Safari or Firefox.'; throw new Error('no webgl2'); }
+R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace;
+
+// Quality steps: the page starts high and settles on the best one the machine holds at full speed.
+const LEVELS = phone ? [[1.5, 1536], [1.25, 1280], [1, 1024], [.8, 768]] : [[1.75, 3072], [1.4, 2816], [1.1, 2304], [.9, 1792], [.7, 1280]];
+let level = phone ? 1 : 1;
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0); const cam = new THREE.PerspectiveCamera(40, 1, .05, 60);
+
+const depth = { value: null as THREE.Texture | null };
+const shells = new Fireworks([{ at: [-40, 235, -700], spread: [230, 85, 60], size: 95 }, { at: places.klt as [number, number, number], spread: [70, 70, 50], size: 90 }, { at: places.mk as [number, number, number], spread: [190, 110, 80], size: 150 }], depth);
+const city = new City(shells, depth);
+[[-40, 235, -700], places.klt, places.mk].forEach((p, i) => city.plate.uAt.value[i].set(Math.atan2(p[0], -p[2]), Math.atan2(p[1], Math.hypot(p[0], p[2]))));
+
+// ---------- the room ----------
+const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 1 }, uF: view };
+const pane = (w: number) => new THREE.Mesh(new THREE.PlaneGeometry(w, 5), new THREE.ShaderMaterial({ uniforms: { ...glassU, uSize: { value: new THREE.Vector2(w, 5) } }, vertexShader: glassVert, fragmentShader: glassFrag(phone ? 8 : 16) }));
+const glass = pane(16); glass.position.set(0, 2.5, 0); const side = pane(10.5); side.position.set(-8, 2.5, 5.25); side.rotation.y = Math.PI / 2; scene.add(glass, side);
+const bake = { uA: { value: null as THREE.Texture | null }, uB: { value: null as THREE.Texture | null }, uKA: { value: 1 }, uKB: { value: 0 }, uSky: { value: new THREE.Vector3() } };
+const LOOK: Record<string, [number, number]> = { plaster: [.8, 0], ceiling: [.9, 0], walnut: [.42, 0], blackmetal: [.35, .6], brass: [.30, 1], lacquer: [.05, 0], leather: [.42, 0], rug: [.95, 0], stone: [.32, 0], ivory: [.3, 0], glass: [.04, 0], glow: [1, 0] };
+let BAKE = [1, 1];
+function baked(name: string) {
+  const [rough, metal] = LOOK[name] || [.7, 0], matt = ['rug', 'plaster', 'ceiling'].includes(name);
+  const m = new THREE.MeshStandardMaterial({ color: metal ? (name === 'brass' ? 0xc08a48 : 0x222226) : 0x000000, roughness: rough, metalness: metal, envMapIntensity: matt ? 0 : 1 });
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, bake); s.vertexShader = 'varying vec2 vL;varying vec3 vWn,vWp;\n' + s.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvL=uv;vWn=mat3(modelMatrix)*normal;vWp=(modelMatrix*vec4(position,1.)).xyz;');
+    // baked light for the room as it stands, plus the sky's flicker falling off with distance from the glass
+    s.fragmentShader = 'varying vec2 vL;varying vec3 vWn,vWp;uniform sampler2D uA,uB;uniform float uKA,uKB;uniform vec3 uSky;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+      `vec3 la=texture2D(uA,vL).rgb,lb=texture2D(uB,vL).rgb;totalEmissiveRadiance+=la*la*uKA*float(${BAKE[0]})+lb*lb*uKB*float(${BAKE[1]});vec3 nn=normalize(vWn);totalEmissiveRadiance+=la*uSky*(.25+max(0.,-nn.z)+max(0.,-nn.y)*.35)/(1.+vWp.z*vWp.z*.05);`);
+  }; return m;
+}
+const mir = new THREE.WebGLRenderTarget(512, 512, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }), mirCam = new THREE.PerspectiveCamera();
+const floorU = { t: { value: mir.texture }, m: { value: new THREE.Matrix4() } };
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.ShaderMaterial({ uniforms: floorU, vertexShader: `uniform mat4 m;varying vec4 p;varying vec3 w;void main(){vec4 q=modelMatrix*vec4(position,1.);w=q.xyz;p=m*q;gl_Position=projectionMatrix*viewMatrix*q;}`,
+  fragmentShader: `uniform sampler2D t;varying vec4 p;varying vec3 w;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+  void main(){vec2 uv=p.xy/p.w;vec3 v=normalize(cameraPosition-w);vec2 q=w.xz;float f=n(q*1.1)+.5*n(q*2.7+3.)+.25*n(q*6.1);float vein=smoothstep(.05,.0,abs(f-.92))*.6+smoothstep(.02,.0,abs(f-.70))*.4;
+    vec2 g=abs(fract(q/1.6)-.5);float joint=smoothstep(.4965,.4985,max(g.x,g.y));vec2 wob=vec2(n(q*3.)-.5,n(q*3.+9.)-.5)*.0025;float rough=1.2+1.5*n(q*.8+2.)+joint*2.;
+    vec3 r=textureLod(t,uv+wob,rough).rgb*.62+textureLod(t,uv+wob,rough+2.).rgb*.38;float fr=.09+.75*pow(1.-max(v.y,0.),4.);vec3 c=r*fr*(1.-.5*joint)+vec3(.0016,.0018,.0022)*(1.+vein*5.);gl_FragColor=vec4(c,1.);}` }));
+floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
+const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group);
+const { comp, u: finish } = film(R, scene, cam);
+
+// ---------- camera: scroll position, where it stands, what it looks at, lens ----------
+type Key = [number, number[], number[], number];
+const K: Key[] = [[0, [-5.60, 1.62, .80], [-12.4, 2.60, -3.0], 44], [.13, [-4.40, 1.62, .95], [-8.2, 2.45, -5.2], 46], [.25, [-2.60, 1.58, 2.3], [-2.6, 2.20, -6.0], 49], [.36, [-1.10, 1.42, 5.4], [-.55, 2.02, -3.0], 50], [.47, [.00, 1.28, 7.4], [-.45, 2.04, -3.0], 50],
+  [.58, [.15, 1.26, 7.8], [-.40, 2.02, -3.0], 50], [.69, [1.15, 1.55, 7.6], [5.0, 2.00, 1.8], 48], [.80, [3.30, 1.78, 6.3], [8.0, 1.98, 4.75], 46], [.90, [4.25, 1.92, 4.95], [8.0, 2.02, 4.75], 44], [1, [4.70, 1.98, 4.80], [8.0, 2.05, 4.75], 42]];
+function curve(get: (k: Key) => number, s: number) {
+  let i = 0; while (i < K.length - 2 && s > K[i + 1][0]) i++; const at = (j: number) => K[clamp(j, 0, K.length - 1)], a = at(i)[0], b = at(i + 1)[0], t = clamp((s - a) / (b - a));
+  const sl = (j: number) => j <= 0 || j >= K.length - 1 ? 0 : (get(at(j + 1)) - get(at(j - 1))) / (at(j + 1)[0] - at(j - 1)[0]); const t2 = t * t, t3 = t2 * t;
+  return (2 * t3 - 3 * t2 + 1) * get(at(i)) + (t3 - 2 * t2 + t) * sl(i) * (b - a) + (-2 * t3 + 3 * t2) * get(at(i + 1)) + (t3 - t2) * sl(i + 1) * (b - a);
+}
+const look = new THREE.Vector3(), dir = new THREE.Vector3(), ptr = { x: 0, y: 0, tx: 0, ty: 0 }; let asp = 1;
+function shot(s: number, t: number) {
+  const p = [0, 1, 2].map(i => curve(k => k[1][i], s)), l = [0, 1, 2].map(i => curve(k => k[2][i], s)); let f = curve(k => k[3], s);
+  const tall = clamp(1.5 - asp); if (tall > 0) { f = mix(f, f * 1.42, tall); p[0] = mix(p[0], p[0] - ss(.74, .92, s) * 2.1, tall); }
+  const br = calm ? 0 : 1; cam.position.set(p[0] + Math.sin(t * .31) * .012 * br + ptr.x * .10, p[1] + Math.sin(t * .43 + 1) * .009 * br - ptr.y * .04, p[2]); look.set(l[0] + ptr.x * .9, l[1] - ptr.y * .45, l[2]); cam.fov = f; cam.lookAt(look); cam.updateProjectionMatrix(); cam.getWorldDirection(dir);
+}
+
+const lines = [...document.querySelectorAll<HTMLElement>('.line')].map(e => ({ e, a: +e.dataset.in!, b: +e.dataset.out!, on: false })), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
+let score: Score | undefined, entered = false, intro = 0; const MIDNIGHT = .455, paintU = { value: .1 };
+shells.onBurst = (site, size) => score?.boom(site, size);
+let was = 0;
+function draw(s: number, t: number, dt: number) {
+  shot(s, t);
+  // the last ten seconds of the year run with the scroll; at zero the whole sky goes up
+  const count = clamp((MIDNIGHT - s) / .0105, 0, 11), after = ss(MIDNIGHT, MIDNIGHT + .02, s), party = after * (1 - .45 * ss(.60, .75, s));
+  if (was < MIDNIGHT && s >= MIDNIGHT && !calm) for (let i = 0; i < (phone ? 7 : 12); i++) shells.launch(t - 1.3 + (i % 4) * .22, i % 5 === 3 ? 1 : i % 5 === 4 ? 2 : 0, 1.25); was = s;
+  shells.update(t, dt, calm ? .12 : mix(.55, phone ? 2.4 : 4.2, party) * (1 - .8 * ss(MIDNIGHT - .05, MIDNIGHT - .012, s) * (1 - after)), 1 / city.target.width);
+  city.walls.forEach(({ u }, i) => { const v = s - i * .0015; u.uCount.value = v < MIDNIGHT ? count : 11; u.uName.value = ss(MIDNIGHT + .004, MIDNIGHT + .035, v); });
+  city.plate.uT.value = t; city.plate.uParty.value = party; city.plate.uShow.value = mix(.8, 1.1, party);
+  glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = mix(0, phone ? .0020 : .0021, ss(.29, .42, s));
+  sky.copy(shells.light[0]).addScaledVector(shells.light[1], .3).addScaledVector(shells.light[2], .12);
+  bake.uKB.value = pic; bake.uKA.value = mix(1.7, .7, pic); bake.uSky.value.copy(sky).multiplyScalar(.030); paintU.value = mix(.05, 1, pic);
+  hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
+  city.render(R, cam, dir);
+  mirCam.position.set(cam.position.x, -cam.position.y, cam.position.z); mirCam.up.set(0, -1, 0); mirCam.lookAt(look.x, -look.y, look.z); mirCam.updateMatrixWorld(); mirCam.projectionMatrix.copy(cam.projectionMatrix); mirCam.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
+  floorU.m.value.copy(Q.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1)).multiply(mirCam.projectionMatrix).multiply(mirCam.matrixWorldInverse); floor.visible = false; R.setRenderTarget(mir); R.render(scene, mirCam); floor.visible = true; R.setRenderTarget(null);
+  finish.uT.value = calm ? .3 : t; finish.uFade.value = intro; comp.render();
+  for (const l of lines) { const o = entered ? ss(l.a, l.a + .025, s) * (1 - ss(l.b - .025, l.b, s)) : 0; if (o > .003 || l.on) { l.e.style.opacity = o.toFixed(3); l.on = o > .003; l.e.style.visibility = l.on ? 'visible' : 'hidden'; } }
+}
+function size() {
+  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
+  const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
+}
+let last = 0, sNow = 0, bad = 0, seen = 0; const maxS = () => document.documentElement.scrollHeight - innerHeight;
+let track = 1;
+function frame(ms: number) {
+  const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
+  sNow += (clamp(scrollY / track) - sNow) * (1 - Math.exp(-dt * (calm ? 9 : 2.6))); ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
+  if (entered) intro = Math.min(1, intro + dt / 2.6); draw(sNow, t, dt); score?.at(sNow);
+  // step down when frames keep arriving late; ignore single hiccups and tab switches
+  if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) { if (bad > 22 && level < LEVELS.length - 1) { level++; size(); } seen = bad = 0; } }
+  requestAnimationFrame(frame);
+}
+addEventListener('pointermove', e => { ptr.tx = (e.clientX / innerWidth - .5) * 2; ptr.ty = (e.clientY / innerHeight - .5) * 2; }, { passive: true }); addEventListener('resize', () => { size(); track = Math.max(1, maxS()); });
+
+/** A deep gilt frame: a moulded profile mitred round the canvas, rubbed darker in the hollows. */
+function frame3d() {
+  const prof = [[0, .010], [.012, .034], [.030, .040], [.045, .028], [.075, .030], [.110, .062], [.135, .088], [.158, .092], [.176, .080], [.186, .050], [.190, 0]], W = 1.44, H = .94, v: number[] = [], uv: number[] = [], ix: number[] = [];
+  const cs = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  for (let k = 0; k < 4; k++) { const A = cs[k], B = cs[(k + 1) % 4]; for (let i = 0; i < prof.length - 1; i++) { const n = v.length / 3; for (const [c, q, e] of [[A, i, 0], [B, i, 1], [B, i + 1, 1], [A, i + 1, 0]] as [number[], number, number][]) { v.push(c[0] * (W + prof[q][0]), c[1] * (H + prof[q][0]), prof[q][1]); uv.push(e * (k % 2 ? 1.9 : 2.9), prof[q][0]); } ix.push(n, n + 2, n + 1, n, n + 3, n + 2); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { k: paintU }, vertexShader: `varying vec2 u;varying vec3 n,w;void main(){u=uv;n=normal;w=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 u;varying vec3 n,w;uniform float k;float h(vec2 p){p=fract(p*vec2(234.34,435.35));p+=dot(p,p+34.23);return fract(p.x*p.y);}float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
+    void main(){vec3 N=normalize(n);if(N.z<0.)N=-N;N=normalize(N+vec3(vn(u*vec2(60.,240.))-.5,vn(u*vec2(90.,200.)+7.)-.5,0.)*.22);vec3 L=normalize(vec3(0.,1.75,.55)-w),V=vec3(0.,0.,1.),Hh=normalize(L+V);float d=max(dot(N,L),0.)/(1.+2.2*dot(vec3(0.,1.3,.4)-w,vec3(0.,1.3,.4)-w));
+      float wear=vn(u*vec2(14.,60.))*.6+vn(u*vec2(50.,190.))*.4,deep=smoothstep(.095,.02,w.z);vec3 gold=mix(vec3(.62,.34,.11),vec3(.20,.085,.03),deep*.75+.25*wear);float s=pow(max(dot(N,Hh),0.),26.);
+      gl_FragColor=vec4((gold*d*1.5+vec3(1.,.70,.34)*s*d*2.2*(1.-deep*.7)*(.5+wear)+gold*.012)*k*1.3,1.);}` }));
+  m.position.set(7.815, 2.05, 4.75); m.rotation.y = -Math.PI / 2; return m;
+}
+
+// ---------- loading ----------
+const say = (t: string) => { $('#load').textContent = t; }, tl = new THREE.TextureLoader();
+const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(t => { t.colorSpace = THREE.NoColorSpace; if (linear) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; } else t.anisotropy = 8; return t; });
+(async () => {
+  BAKE = (await fetch(A + 'meta.json').then(r => r.json())).bake; const z = phone ? '-phone.webp' : '.webp';
+  const [plate, show, glow, flash, dist, a, b, paint, man, rim, room] = await Promise.all([tex('city' + z), tex('show' + z), tex('glow.webp'), tex('flash.webp'), tex('depth' + z), tex('light-a.webp', false), tex('light-b.webp', false), tex('painting.webp', false), tex('man.webp', false), tex('man-rim.webp'), new GLTFLoader().loadAsync(A + 'room.glb'), document.fonts.load("800 60px 'Archivo Variable'", 'FARYAAN')]);
+  for (const t of [a, b]) t.flipY = false; Object.assign(city.plate.tPlate, { value: plate }); city.plate.tShow.value = show; city.plate.tGlow.value = glow; city.plate.tFlash.value = flash; depth.value = dist; hero.u.tMan.value = man; hero.u.tRim.value = rim; bake.uA.value = a; bake.uB.value = b; city.drawText();
+  const box: THREE.Mesh[] = []; room.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.material = baked((m.material as THREE.Material).name); box.push(m); } }); scene.add(room.scene);
+  const pm = new THREE.Mesh(new THREE.PlaneGeometry(2.9, 1.9), new THREE.ShaderMaterial({ uniforms: { t: { value: paint }, k: paintU }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec2 u;uniform sampler2D t;uniform float k;void main(){vec3 c=pow(texture2D(t,u).rgb,vec3(2.2));vec2 e=1./vec2(1536.,1024.);float a=dot(texture2D(t,u+vec2(0.,e.y)).rgb-texture2D(t,u-vec2(0.,e.y)).rgb,vec3(.33));c*=1.+a*-1.6;c*=vec3(1.,.93,.82);c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),.10);float lamp=mix(.66,1.05,smoothstep(0.,1.,u.y))*(1.-.35*pow(abs(u.x-.5)*2.,2.));gl_FragColor=vec4((c*lamp+vec3(1.,.8,.55)*max(0.,-a)*.06)*k*.44,1.);}` }));
+  pm.position.set(7.885, 2.05, 4.75); pm.rotation.y = -Math.PI / 2; scene.add(pm);
+  scene.add(frame3d());
+  size(); track = Math.max(1, maxS()); shot(.45, 1); city.render(R, cam, dir, true);
+  const cr = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType }), cc = new THREE.CubeCamera(.1, 50, cr); cc.position.set(1.6, 1.5, 3.6); hero.group.visible = false; floor.visible = false; cc.update(R, scene); floor.visible = true; hero.group.visible = true;
+  const env = new THREE.PMREMGenerator(R).fromCubemap(cr.texture).texture; box.forEach(m => { (m.material as THREE.MeshStandardMaterial).envMap = env; });
+  await R.compileAsync(scene, cam); for (const s of [.05, .3, .5, .9]) draw(s, 1, 0); was = 0; // every shader and texture is ready before the curtain rises
+  document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false;
+  if (still) { entered = true; intro = 1; $('#gate').remove(); let T = 0; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
+  requestAnimationFrame(frame);
+})().catch(e => { console.error(e); say('The scene did not load. Check your connection and reload the page.'); });
+$('#go').addEventListener('click', e => {
+  const b = (e.target as HTMLElement).closest('button'); if (!b) return; score = new Score(A, b.dataset.sound === '1'); entered = true; document.body.classList.remove('locked'); track = Math.max(1, maxS()); $('#gate').classList.add('off'); $('#gate').inert = true;
+  const m = $('#mute'); m.hidden = false; const label = () => { m.textContent = score!.on ? 'Sound off' : 'Sound on'; }; label(); m.onclick = () => { score!.toggle(); label(); };
+});
