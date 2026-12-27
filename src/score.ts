@@ -1,0 +1,31 @@
+import { clamp, ss } from './shared';
+// The mix. Loops are always running; the scene decides how loud each one is.
+const FILES = ['rain', 'drone', 'pulse', 'hit', 'key', 'boom', 'crackle'], LOOPS = ['rain', 'drone', 'pulse'];
+export class Score {
+  on = false; private x?: AudioContext; private out!: GainNode; private lp!: BiquadFilterNode; private far!: BiquadFilterNode; private g: Record<string, GainNode> = {}; private b: Record<string, AudioBuffer> = {}; private fired: Record<string, boolean> = {}; private s = 0; private ok = false; private p?: Promise<void>; private lastBoom = 0;
+  constructor(private base: string, on: boolean) { if (on) this.toggle(); }
+  private async start() {
+    const x = this.x = new AudioContext(); this.out = x.createGain(); this.out.gain.value = 0; this.out.connect(x.createDynamicsCompressor()).connect(x.destination);
+    this.far = x.createBiquadFilter(); this.far.type = 'lowpass'; this.far.frequency.value = 900; this.far.connect(this.out); // everything outside is heard through thick glass
+    document.addEventListener('visibilitychange', () => { if (document.hidden) x.suspend(); else if (this.on) x.resume(); });
+    await Promise.all(FILES.map(async f => { this.b[f] = await x.decodeAudioData(await (await fetch(this.base + f + '.mp3')).arrayBuffer()); }));
+    this.lp = x.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 5200;
+    for (const f of LOOPS) { const n = x.createBufferSource(); n.buffer = this.b[f]; n.loop = true; n.loopStart = .06; n.loopEnd = n.buffer.duration - .06; const g = this.g[f] = x.createGain(); g.gain.value = 0; if (f === 'rain') n.connect(this.lp).connect(g); else n.connect(g); g.connect(this.out); n.start(); }
+    this.ok = true; this.at(this.s);
+  }
+  toggle() { this.on = !this.on; if (this.on && !this.p) this.p = this.start().catch(() => { this.on = false; }); this.x?.resume(); this.p?.then(() => { if (this.x) this.out.gain.setTargetAtTime(this.on ? .9 : 0, this.x.currentTime, this.on ? 1.2 : .15); }); }
+  private play(f: string, v: number, rate = 1, wait = 0, pan = 0, to: AudioNode = this.out) { if (!this.ok || !this.on || !this.x) return; const n = this.x.createBufferSource(), g = this.x.createGain(), q = this.x.createStereoPanner(); n.buffer = this.b[f]; n.playbackRate.value = rate; g.gain.value = v; q.pan.value = pan; n.connect(g).connect(q).connect(to); n.start(this.x.currentTime + wait); }
+  /** Sound is slower than light: the towers are two seconds away, Merdeka 118 almost seven. */
+  boom(site: number, size: number) {
+    if (!this.x) return; const now = this.x.currentTime; if (now - this.lastBoom < .12) return; this.lastBoom = now; const wait = [2.1, 4.6, 6.9][site], v = [.34, .16, .10][site] * Math.min(1.3, size);
+    this.play('boom', v, .8 + Math.random() * .45, wait, [0, -.45, -.75][site] + (Math.random() - .5) * .4, this.far); if (site === 0 && Math.random() < .45) this.play('crackle', v * .42, .9 + Math.random() * .3, wait + .7, (Math.random() - .5) * .6, this.far);
+  }
+  private once(k: string, cond: boolean, back: boolean, fn: () => void) { if (cond && !this.fired[k]) { this.fired[k] = true; fn(); } else if (back) this.fired[k] = false; }
+  at(s: number) {
+    this.s = clamp(s); if (!this.ok || !this.x) return; const t = this.x.currentTime, set = (f: string, v: number) => this.g[f].gain.setTargetAtTime(v, t, .35);
+    const gap = ss(.415, .44, s) * (1 - ss(.453, .468, s)); // the held breath before midnight
+    set('rain', (.26 - .16 * ss(.1, .45, s)) * (1 - .85 * gap)); this.lp.frequency.setTargetAtTime(4200 - 3300 * ss(.08, .45, s), t, .4);
+    set('drone', (.30 + .34 * ss(.05, .40, s) - .24 * ss(.62, .80, s)) * (1 - .95 * gap)); set('pulse', .60 * ss(.22, .39, s) * (1 - gap) * (1 - ss(.58, .70, s)));
+    this.once('hit', s > .455, s < .40, () => this.play('hit', .85)); this.once('key', s > .80, s < .74, () => this.play('key', .55));
+  }
+}

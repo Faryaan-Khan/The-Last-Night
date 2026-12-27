@@ -1,0 +1,112 @@
+import * as THREE from 'three';
+import { D2R, DEPTH, FULL, HASH, TO_VIEW, clamp, phone, view } from './shared';
+import type { Fireworks } from './fireworks';
+import WALLS from './walls.json';
+
+type Wall = { p: number[][]; w: number; h: number; name: 'tall' | 'wide' };
+const dither = `(h1(gl_FragCoord.xy*.37+uT)-.5)`;
+
+/**
+ * The night outside. Buildings come from one long Blender render; everything that moves is added live:
+ * the towers' celebration lights, the shows on other facades, fireworks and the light they throw.
+ */
+export class City {
+  scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera();
+  depth: { value: THREE.Texture | null } = { value: null };
+  target: THREE.WebGLRenderTarget;
+  plate = { tPlate: { value: null as THREE.Texture | null }, tShow: { value: null as THREE.Texture | null }, tGlow: { value: null as THREE.Texture | null }, tFlash: { value: null as THREE.Texture | null }, tDepth: this.depth,
+    uF: view, uAll: { value: FULL }, uT: { value: 0 }, uShow: { value: 1 }, uParty: { value: 0 }, uL: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] }, uSmoke: { value: new THREE.Vector3() }, uAt: { value: [new THREE.Vector2(), new THREE.Vector2(), new THREE.Vector2()] } };
+  walls: { u: Record<string, THREE.IUniform>; tex: THREE.CanvasTexture; c: HTMLCanvasElement; wall: Wall }[] = [];
+  private digits = document.createElement('canvas'); private digitTex = new THREE.CanvasTexture(this.digits);
+
+  constructor(public shells: Fireworks, depth: { value: THREE.Texture | null }) {
+    this.depth = depth; this.plate.tDepth = depth;
+    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false }); this.target.texture.anisotropy = 4;
+    const back = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.plate, depthTest: false, depthWrite: false,
+      vertexShader: `varying vec2 q;uniform vec4 uF;void main(){q=mix(uF.xz,uF.yw,uv);gl_Position=vec4(position.xy,0.,1.);}`,
+      fragmentShader: `varying vec2 q;uniform sampler2D tPlate,tShow,tGlow,tFlash,tDepth;uniform float uT,uShow,uParty;uniform vec3 uL[3],uSmoke;uniform vec2 uAt[3];uniform vec4 uAll;${HASH}${DEPTH}
+      vec3 ramp(vec3 a,vec3 b,vec3 c,float x){return x<.5?mix(a,b,smoothstep(0.,1.,x*2.)):mix(b,c,smoothstep(0.,1.,x*2.-1.));}
+      // celebration colours, after photographs of the real towers
+      vec3 lights(float lon,float v,float near){
+        if(lon<${(-52 * D2R).toFixed(4)}){ // Merdeka 118: white, red, gold and blue climbing the edges, an amber mast
+          float mast=smoothstep(.765,.785,v),k=fract(v*1.02-uT*.045*(1.+uParty*1.5));
+          vec3 c=k<.22?mix(vec3(1.,.9,.88),vec3(1.,.05,.04),smoothstep(.02,.2,k)):k<.5?mix(vec3(1.,.05,.04),vec3(1.,.70,.10),smoothstep(.24,.42,k)):k<.76?mix(vec3(1.,.70,.10),vec3(.05,.20,1.),smoothstep(.54,.70,k)):mix(vec3(.05,.20,1.),vec3(1.,.9,.88),smoothstep(.80,.98,k));
+          float run=.75+.9*pow(.5+.5*sin(v*24.-uT*2.4),8.);return mix(c*run*1.9,vec3(1.,.52,.14)*(1.+.8*near*step(.6,h1(vec2(floor(v*260.),floor(uT*9.))))),mast);}
+        if(lon<${(-20 * D2R).toFixed(4)}){ // KL Tower: magenta to violet to blue, turning slowly
+          float k=.5+.5*sin(uT*.23+v*3.);return ramp(vec3(1.,.05,.42),vec3(.52,.08,1.),vec3(.06,.38,1.),k)*(1.+.7*pow(.5+.5*sin(v*20.+uT*1.9),6.));}
+        // Petronas Towers: deep red, gold at the crowns
+        float gold=smoothstep(.56,.86,v+.05*sin(uT*.4));vec3 c=mix(vec3(1.,.035,.02),vec3(1.,.50,.10),gold);
+        float sweep=pow(.5+.5*sin(v*9.-uT*1.1+step(${(-0.6 * D2R).toFixed(4)},lon)*1.6),10.);c+=vec3(1.,.55,.25)*sweep*.55;
+        float glint=step(.988-.05*uParty,h1(floor(vec2(lon*2600.,v*150.))+floor(uT*7.)));return c*1.25+vec3(1.,.95,.85)*glint*(.8+3.*uParty)*smoothstep(.2,.5,v)*near;}
+      void main(){
+        vec2 u=(q-uAll.xz)/(uAll.yw-uAll.xz);vec3 c=texture2D(tPlate,u).rgb+${dither}*.007;c=max(c,0.);c=c*c*c*6.;float d=texture2D(tDepth,u).r,sky=step(.995,d);
+        float l=max(c.r,max(c.g,c.b));
+        vec2 g=floor(u*vec2(900.,570.));float r=h1(g);c*=1.-.8*step(.97,r)*smoothstep(.35,.8,sin(uT*(.10+r*.2)+r*90.))*step(.12,l)*(1.-sky); // a few rooms go dark or come alive
+        c*=1.+.12*sin(uT*4.+r*60.)*(1.-sky)*smoothstep(.72,.9,d); // distant lamps shimmer in warm air
+        vec2 s=texture2D(tShow,u).rg;s*=s;float m=s.x*2.;if(m>.0015)c+=lights(q.x,clamp(s.y/max(s.x,1e-4),0.,1.),1.)*m*uShow*1.5;
+        vec2 e=vec2(1./512.,1./253.);vec2 w=(texture2D(tGlow,u+e*vec2(.5,.5)).rg+texture2D(tGlow,u+e*vec2(-.5,.5)).rg+texture2D(tGlow,u+e*vec2(.5,-.5)).rg+texture2D(tGlow,u-e*.5).rg)*.25;w*=w;if(w.x>1e-4)c+=lights(q.x,clamp(w.y/w.x,0.,1.),0.)*w.x*uShow*.34;
+        vec3 f=texture2D(tFlash,u).rgb;f*=f;c+=(f.r*uL[0]+f.g*uL[1]+f.b*uL[2])*.085*(1.-sky);
+        if(sky>.5){ // cloud base and drifting smoke, lit from inside by the shells
+          float cl=.35+.9*vn(vec2(q.x*3.+uT*.004,q.y*9.))*vn(vec2(q.x*7.-uT*.01,q.y*16.+3.))*2.;
+          for(int i=0;i<3;i++){vec2 o=q-uAt[i];float big=i==2?.55:1.;float a=exp(-dot(o,o)/(.05*big));c+=uL[i]*a*cl*.018*big;
+            vec2 p=o*vec2(9.,11.)/big;p.x-=uT*.05;float sm=vn(p+vec2(0.,uT*.03))*.6+vn(p*2.3+7.)*.3+vn(p*5.1)*.15;sm=smoothstep(.36,.85,sm)*exp(-dot(o,o)/(.040*big*big))*uSmoke[i];c=mix(c,vec3(.020,.017,.017)+uL[i]*.055*(.4+sm),sm*.8);}
+        }
+        gl_FragColor=vec4(c,1.);}` }));
+    back.frustumCulled = false; back.renderOrder = -1; this.scene.add(back);
+    for (const wall of WALLS as Wall[]) this.addWall(wall); this.scene.add(shells.mesh);
+  }
+
+  /** A show on a real facade: light between the floors and mullions, never a flat screen. */
+  private addWall(wall: Wall) {
+    const c = document.createElement('canvas'), k = 1024 / Math.max(wall.w, wall.h); c.width = Math.round(wall.w * k); c.height = Math.round(wall.h * k);
+    const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(wall.p.flat(), 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    const u: Record<string, THREE.IUniform> = { t: { value: tex }, tDigit: { value: this.digitTex }, tDepth: this.depth, uF: view, uAll: { value: FULL }, uT: this.plate.uT, uCount: { value: 11 }, uName: { value: 0 }, uOn: { value: 1 }, uSeed: { value: this.walls.length * 3.7 + 1 }, uM: { value: new THREE.Vector2(wall.w, wall.h) } };
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
+      vertexShader: `varying vec2 u;varying vec3 vD;uniform vec4 uF,uAll;${TO_VIEW}void main(){u=uv;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
+      fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tDepth;uniform float uT,uCount,uName,uOn,uSeed;uniform vec2 uM;${HASH}${DEPTH}
+      void main(){
+        float d=metres(texture2D(tDepth,vD.xy).r);if(abs(d-vD.z)>vD.z*.045)discard;
+        vec2 p=u*uM;float up=u.y;
+        // silk in the city's festival colours, folding upwards
+        float w=vn(vec2(p.x*.045+sin(up*5.+uT*.5+uSeed)*.8,p.y*.020-uT*.34+uSeed)),w2=vn(vec2(p.x*.09-uT*.1,p.y*.05-uT*.6)+uSeed*2.);
+        vec3 c=mix(vec3(.50,.012,.012),vec3(1.,.40,.07),smoothstep(.42,.8,w))*(.25+1.1*w*w2*1.7)+vec3(1.,.82,.5)*pow(w,9.)*3.;
+        c*=.55+.45*smoothstep(1.,.2,up);
+        if(uCount<10.5){float n=uCount<.5?0.:uCount;float a=uM.x/uM.y,z=min(1.,a*.95);vec2 v=(u-.5)*vec2(a/z,1./z)*1.0+.5;if(uM.y>uM.x*2.5)v=(vec2(u.x,(u.y-.72)*uM.y/uM.x)-vec2(.5,0.))*1.05+.5;
+          float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tDigit,vec2((floor(n)+v.x)/11.,v.y)).r:0.;float f=fract(uCount);c=c*.10+vec3(1.,.90,.74)*ink*(1.1+1.4*smoothstep(.75,1.,f))*smoothstep(0.,.12,f);}
+        if(uName>.001){float rise=smoothstep(up*.8,up*.8+.2,uName);float ink=texture2D(t,u).r;float edge=smoothstep(.0,.08,rise)*(1.-smoothstep(.1,1.,rise));c=mix(c*step(uName,.999)*(1.-rise)+vec3(1.,.6,.2)*edge*1.2,vec3(1.,.90,.72)*ink*1.75+vec3(.40,.012,.010)*(.12+.25*w)*(1.-ink),rise);}
+        // lamps sit on the slab edges and mullions, so the building shows through
+        float mx=abs(fract(p.x/1.5)-.5)*2.,fy=fract(p.y/4.);float lamp=smoothstep(.62,.98,mx)*(.35+.65*smoothstep(.0,.10,fy)*smoothstep(1.,.80,fy));lamp+=.30*smoothstep(.86,.98,fy);float bay=.55+.45*smoothstep(.0,.05,abs(fract(p.x/9.)-.5));float full=max(uName,step(uCount,10.5));lamp=mix(lamp,max(lamp,.62),full*.8);
+        float edge=smoothstep(0.,.03,u.x)*smoothstep(1.,.97,u.x)*smoothstep(0.,.05,u.y);float haze=exp(-vD.z/2600.);
+        gl_FragColor=vec4(c*(.05+lamp)*bay*edge*uOn*haze*.62,1.);}` }));
+    m.frustumCulled = false; this.scene.add(m); this.walls.push({ u, tex, c, wall });
+  }
+
+  drawText() {
+    const face = (z: number) => `800 ${z}px 'Archivo Variable',Arial`;
+    this.digits.width = 11 * 256; this.digits.height = 256; const d = this.digits.getContext('2d')!; d.fillStyle = '#000'; d.fillRect(0, 0, 2816, 256); d.fillStyle = '#fff'; d.textAlign = 'center'; d.textBaseline = 'middle';
+    for (let i = 0; i < 11; i++) { d.font = face(i === 10 ? 200 : 268); d.fillText(String(i), i * 256 + 128, 140, 250); } this.digitTex.anisotropy = 8; this.digitTex.needsUpdate = true;
+    for (const { c, tex } of this.walls) {
+      const x = c.getContext('2d')!, w = c.width, h = c.height; x.fillStyle = '#000'; x.fillRect(0, 0, w, h); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fontStretch = 'expanded';
+      const fit = (t: string, W: number, H: number) => { x.font = face(H); const z = H * Math.min(1, W / x.measureText(t).width); x.font = face(z); return z; };
+      if (h > w * 1.5) { x.save(); x.translate(w / 2, h / 2); x.rotate(-Math.PI / 2); fit('FARYAAN KHAN', h * .86, w * .74); x.fillText('FARYAAN KHAN', 0, w * .03); x.restore(); }
+      else { const z = fit('FARYAAN', w * .88, h * .42); x.fillText('FARYAAN', w / 2, h / 2 - z * .52); x.fillText('KHAN', w / 2, h / 2 + z * .52); }
+      tex.needsUpdate = true;
+    }
+  }
+
+  size(w: number, h: number) { if (this.target.width !== w || this.target.height !== h) this.target.setSize(w, h); }
+
+  /** Draw only the stretch of horizon the camera can see, plus room for the drops to bend it. */
+  render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, dir: THREE.Vector3, all = false) {
+    if (all) view.value.copy(FULL); else {
+      const yaw = Math.atan2(dir.x, -dir.z), half = Math.atan(Math.tan(cam.fov * D2R / 2) * cam.aspect) + 15 * D2R, F = FULL;
+      let a = yaw - half, b = yaw + half; if (a < F.x) { b = Math.min(F.y, Math.max(b, F.x + half * 1.4)); a = F.x; } if (b > F.y) { a = Math.max(F.x, Math.min(a, F.y - half * 1.4)); b = F.y; }
+      view.value.set(a, b, F.z, F.w);
+    }
+    this.shells.light.forEach((v, i) => this.plate.uL.value[i].copy(v)); this.plate.uSmoke.value.fromArray(this.shells.smoke);
+    R.setRenderTarget(this.target); R.render(this.scene, this.cam); R.setRenderTarget(null);
+  }
+}
+export const wallTiming = (s: number, i: number) => clamp(s - i * .006);
+void phone;
