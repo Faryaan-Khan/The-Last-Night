@@ -103,10 +103,11 @@ TRUE={'Four Seasons Place':343,'Menara Maxis':212,'Banyan Tree Signature':240,'V
 SHOW={'Four Seasons Place':0,'Menara Permata Sapura':1,'Banyan Tree Signature':2,'Equatorial Plaza':3,'Vortex Tower':4,'Menara 3 Petronas':5,'Menara Maxis':6,'Menara AmBank':7,'ONE KL':8,'Mandarin Oriental':5,'The RuMa':9,'The Face Platinum':3,'THE FACE Platinum':3,'The FACE Victory':8,'Menara Bangkok Bank':2,'The Ritz-Carlton Residences':6,'AIA Cap Square':1,'Hampshire Place Luxury':8,'Hampshire Place Office':2,'Menara Citibank':4,'Pavilion Suites':7,'Pavilion Residences Tower 1':2,'Pavilion Residences Tower 2':2,'Menara KPJ':6,'Parkview Service':9,'Menara Darussalam':9,'Menara TA One':4,'Idaman Residence':7}
 FEST=[]
 def fest(name,style,ring,h,i):
-    r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; u=0; fs=[]
+    r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; own=Polygon(r); u=0; fs=[]
     for k in range(len(r)):
         a,b=r[k],r[(k+1)%len(r)]; L=float(np.hypot(*(b-a))); m=(a+b)/2-c2; nr=np.array((b[1]-a[1],a[0]-b[0]))
-        if nr@m<0 and L>1.2: loc3=lambda q:[round(float((q-c2)@right),2),round(float(-((q-c2)@fwd)),2)]; fs.append([*loc3(a),*loc3(b),round(u,1),round(L,2)])
+        hid=own.buffer(-.4); seen=any(LineString([c2,a+(b-a)*t]).intersection(hid).length<1.5 for t in (.1,.5,.9))   # a wall behind another wing of its own building stays dark
+        if nr@m<0 and L>1.2 and seen: loc3=lambda q:[round(float((q-c2)@right),2),round(float(-((q-c2)@fwd)),2)]; fs.append([*loc3(a),*loc3(b),round(u,1),round(L,2)])
         u+=L
     if fs: FEST.append({'n':name,'s':style,'h':round(h,1),'seed':i%97,'f':fs})
 for i,r in enumerate(base):

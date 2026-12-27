@@ -74,7 +74,7 @@ export class City {
       vertexShader: `varying vec2 u;varying vec3 vD;uniform vec4 uF,uAll;${TO_VIEW}void main(){u=uv;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
       fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tDepth;uniform float uT,uCount,uName,uOn,uSeed,uMode,uBack;uniform vec2 uM;${HASH}${DEPTH}
       void main(){
-        float d=metres(texture2D(tDepth,vD.xy).r);if(abs(d-vD.z)>vD.z*.045)discard;
+        float d=metres(texture2D(tDepth,vD.xy).r);if(d<vD.z*.978||d>vD.z*1.045)discard;/* the picture stores distance in steps of 2%: anything nearer than that stands in front */
         vec2 p=u*uM;float up=u.y;
         float w=vn(vec2(p.x*.045+sin(up*5.+uT*.5+uSeed)*.8,p.y*.020-uT*.34+uSeed));vec3 c=vec3(0.);
         if(uCount<10.5){float n=uCount<.5?0.:uCount;float a=uM.x/uM.y,z=min(1.,a*.95);vec2 v=(u-.5)*vec2(a/z,1./z)*1.0+.5;if(uM.y>uM.x*2.5)v=(vec2(u.x,(u.y-.72)*uM.y/uM.x)-vec2(.5,0.))*1.05+.5;

@@ -44,7 +44,7 @@ export class Facades {
         sum*=gap*(.55+.9*a);return sum/(1.+max(sum.r,max(sum.g,sum.b))*.7);
       }
       void main(){
-        float d=metres(texture2D(tDepth,vD.xy).r);if(abs(d-vD.z)>vD.z*.05)discard;
+        float d=metres(texture2D(tDepth,vD.xy).r);if(d<vD.z*.978||d>vD.z*1.05)discard;/* the picture stores distance in steps of 2%: anything nearer than that stands in front */
         float H=b.x,s=b.y,k=b.z,up=p.y/H,t=uT*(1.+uParty*.5);vec3 c=vec3(0.);float lamp=1.;
         float corner=min(e.x,e.y-e.x),aw=fwidth(p.x)+fwidth(p.y);
         if(s<.5){ // two ribbons of floor light climbing round the tower in opposite directions
