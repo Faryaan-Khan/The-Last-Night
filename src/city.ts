@@ -51,9 +51,9 @@ export class City {
         vec2 e=vec2(1./512.,1./253.);vec2 w=(texture2D(tGlow,u+e*vec2(.5,.5)).rg+texture2D(tGlow,u+e*vec2(-.5,.5)).rg+texture2D(tGlow,u+e*vec2(.5,-.5)).rg+texture2D(tGlow,u-e*.5).rg)*.25;w*=w;if(w.x>1e-4){float gv=clamp(w.y/w.x,0.,1.),e2=smoothstep(${(-21.5 * D2R).toFixed(4)},${(-17 * D2R).toFixed(4)},q.x),e1=smoothstep(${(-54 * D2R).toFixed(4)},${(-50 * D2R).toFixed(4)},q.x);vec3 gl=mix(lights(${(-60 * D2R).toFixed(4)},gv,0.),lights(${(-30 * D2R).toFixed(4)},gv,0.),e1);gl=mix(gl,lights(max(q.x,${(-19.9 * D2R).toFixed(4)}),gv,0.),e2);c+=gl*w.x*uShow*.34;}
         vec3 f=texture2D(tFlash,u).rgb;f*=f;c+=(f.r*uL[0]+f.g*uL[1]+f.b*uL[2])*.085*(1.-sky);
         if(sky>.5){ // cloud base and drifting smoke, lit from inside by the shells
-          float cl=.35+.9*vn(vec2(q.x*3.+uT*.004,q.y*9.))*vn(vec2(q.x*7.-uT*.01,q.y*16.+3.))*2.;
+          float cl=.42+.75*smoothstep(.22,.85,cloud(vec2(q.x*3.2+uT*.004,q.y*7.)));
           for(int i=0;i<3;i++){vec2 o=q-uAt[i];float big=i==2?.55:1.;float a=exp(-dot(o,o)/(.05*big));c+=uL[i]*a*cl*.018*big;
-            vec2 p=o*vec2(9.,11.)/big;p.x-=uT*.05;float sm=vn(p+vec2(0.,uT*.03))*.6+vn(p*2.3+7.)*.3+vn(p*5.1)*.15;sm=smoothstep(.36,.85,sm)*exp(-dot(o,o)/(.040*big*big))*uSmoke[i];c=mix(c,vec3(.020,.017,.017)+uL[i]*.055*(.4+sm),sm*.8);}
+            vec2 p=o*vec2(9.,11.)/big;p.x-=uT*.05;float sm=cloud(p*1.1+vec2(0.,uT*.03)+float(i)*9.);sm=smoothstep(.40,.84,sm)*exp(-dot(o,o)/(.040*big*big))*uSmoke[i];c=mix(c,vec3(.020,.017,.017)+uL[i]*.055*(.4+sm),sm*.8);}
         }
         for(int i=0;i<2;i++){vec2 o=q-(i==0?vec2(-.0670,.335):vec2(.0698,.350));if(o.y>0.){float w=.010+o.y*.085,x=o.x/w;c+=mix(vec3(.55,.80,1.),vec3(1.,.72,.40),.35)*exp(-x*x*1.6)*exp(-o.y*5.5)*(.7+.6*vn(vec2(q.x*30.,q.y*22.-uT*.2)))*.045*sky*(uShow+uParty);}}
         gl_FragColor=vec4(c,1.);}` }));
