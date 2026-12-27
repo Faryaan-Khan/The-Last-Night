@@ -73,8 +73,8 @@ export class Facades {
           c+=vec3(1.,.70,.35)*exp(-(H-p.y)/9.)*.5;lamp=.3+rows(p.x,1.8,.9)*rows(p.y,2.2,1.2)*2.6;
         }
         float glass=.62+.38*smoothstep(.22,.30,fract(p.y/4.));float haze=exp(-vD.z/2400.);float tower=nm>.5?1.-.86*uName:1.;
-        if(nm>1.5&&uName>.001){ // round Menara Maxis the name bends with the wall
-          vec2 v=vec2((H-6.-p.y)/138.,.5+(p.x-14.)/22.);float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tWord,vec2(1.-v.x,1.-v.y)).r:0.;ink*=smoothstep(v.x*.8,v.x*.8+.15,uName);
+        if(nm>1.5&&uName>.001){ // round Menara Maxis the name bends with the wall, below the terraces
+          vec2 v=vec2((H-52.-p.y)/80.,.5+(p.x-14.)/12.8);float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tWord,vec2(1.-v.x,1.-v.y)).r:0.;ink*=smoothstep(v.x*.8,v.x*.8+.15,uName);
           c=c*lamp*tower+vec3(.62,1.,.86)*ink*2.6;lamp=1.;tower=1.;}
         gl_FragColor=vec4(min(c*lamp,vec3(3.))*glass*uDim*tower*(1.+.35*uBeat)*haze*.42+mirrored(p,e,H,k)*(s>4.5&&s<5.5?.40:.82)*(nm>.5?1.-.72*uName:1.)*haze,1.)*vis;}` }));
     this.wordTex.anisotropy = 8; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;

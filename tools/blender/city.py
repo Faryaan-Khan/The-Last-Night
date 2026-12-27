@@ -102,15 +102,8 @@ c2=CAM[:2]; RED=[]
 TRUE={'Four Seasons Place':343,'Menara Maxis':212,'Banyan Tree Signature':240,'Vortex Tower':235,'Equatorial Plaza':230,'Menara AmBank':210,'THE FACE Platinum':207,'The Face Platinum':207,'Menara 3 Petronas':267,'Menara Multi-Purpose':198,'Menara Citibank':190,'Menara Bangkok Bank':187,'Pavilion Suites':230,'Public Mutual':179}
 # buildings that put on a show: every side the window can see is exported, wrapped by one running measure round the plan
 SHOW={'Four Seasons Place':0,'Menara Permata Sapura':1,'Banyan Tree Signature':2,'Equatorial Plaza':3,'Vortex Tower':4,'Menara 3 Petronas':5,'Menara Maxis':6,'Menara AmBank':7,'ONE KL':8,'Mandarin Oriental':5,'The RuMa':9,'The Face Platinum':3,'THE FACE Platinum':3,'The FACE Victory':8,'Menara Bangkok Bank':2,'The Ritz-Carlton Residences':6,'AIA Cap Square':1,'Hampshire Place Luxury':8,'Hampshire Place Office':2,'Menara Citibank':4,'Pavilion Suites':7,'Pavilion Residences Tower 1':2,'Pavilion Residences Tower 2':2,'Menara KPJ':6,'Parkview Service':9,'Menara Darussalam':9,'Menara TA One':4,'Idaman Residence':7}
-SR=random.Random(5)   # its own dice, so the city keeps its heights
-def sign(p,h,dist):   # on the widest wall that faces the window, clear of its corners
-    r=np.array(p.exterior.coords)[:-1]; r=r if p.exterior.is_ccw else r[::-1]; best=None
-    for a,b in zip(r,np.roll(r,-1,0)):
-        L=np.hypot(*(b-a)); n=np.array((b[1]-a[1],a[0]-b[0]))/max(L,.1); m=(a+b)/2-c2; f=-(n@m)/np.hypot(*m)
-        if f>.35 and L>14 and (best is None or L*f>best[0]): best=(L*f,a,b,L,n)
-    if not best: return
-    _,a,b,L,n=best; w_=min(L*.55,26,max(12,dist*.022)); hh=w_/7.2; e=(b-a)/L; s0=(L-w_)*SR.choice((.12,.5,.88)); q0=a+e*s0+n*.35; q1=q0+e*w_; k_=SR.randrange(8)
-    quad((*q0,h-hh-.5),(*q1,h-hh-.5),(*q1,h-.5),(*q0,h-.5),0,1,k_,k_+1,(k_,13,h,SR.choice((0,0,1,2,3))))
+SHEET=json.load(open('signs.json')); ROWS,NROWS=SHEET['rows'],SHEET['n']
+from towers import TOWERS, Kit; RT=random.Random(3)   # their own dice, so the rest of the city keeps its roofs
 FEST=[]; NAMES=json.load(open('../../src/walls.json' if os.path.exists('../../src/walls.json') else 'walls.json')); OID=[0]
 def fest(name,style,ring,h,i,oid):
     r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; u=0; fs=[]
@@ -146,6 +139,7 @@ for i,r in enumerate(base):
         for w_ in on:
             if h>w_.get('of',0): w_['id']=mine; w_['of']=h
     if st is not None and P_: fest(nm,st,big.exterior.coords[:],h,i,mine); kind=1 if st in (0,1,3,4,5,6,7) else kind
+    mark=[len(l_) for l_ in (V,F,UV,AT,BULB,RED)]
     for p in P_:
         prism(p.exterior.coords[:],0,h,i,kind,h,-1 if dist<560 else 0,own=mine if p is big else 0)
         plant=None
@@ -155,7 +149,10 @@ for i,r in enumerate(base):
         if dist<1900 and h<CAM[2]+4 and 'Suria KLCC' not in nm: parapet(p.exterior.coords[:],h,1.15,.3,i); furnish(p,h,i,dist,plant)
     if h>150:
         q_=np.array(P_[0].representative_point().coords[0]) if P_ else c; can(q_,.22 if dist<900 else .4,h,h+16,-3,i,6); RED.append((*q_,h+16.6))   # aircraft warning light on its mast
-    if h>62 and st is None and not mine and P_ and SR.random()<.30: sign(P_[0],h,dist)
+    if i in TOWERS and big is not None:   # a tower people know: take the plain block away again and raise the real one
+        for l_,k_ in ((V,mark[0]),(F,mark[1]),(UV,mark[2]),(AT,mark[3]),(BULB,mark[4]),(RED,mark[5])): del l_[k_:]
+        for k_ in [k_ for k_ in OWN if k_>=mark[1]]: del OWN[k_]
+        RR,keep=RT,RR; TOWERS[i](Kit(globals(),i,big.exterior.coords[:],mine)); RR=keep
     n+=1
 print('buildings',n,'cam',CAM); json.dump(FEST,open('festive.json','w'),separators=(',',':')); [w_.pop('of',0) for w_ in NAMES]; json.dump(NAMES,open('walls_out.json','w'),separators=(',',':')); print('names without a building',[w_['p'][0] for w_ in NAMES if 'id' not in w_]); print('festive',[(f['n'],f['h'],len(f['f'])) for f in FEST])
 if os.environ.get('LIST'): sys.exit()
