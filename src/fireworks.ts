@@ -26,7 +26,7 @@ export class Fireworks {
   private site = new Array(SLOTS).fill(0);
   private heard = new Array(SLOTS).fill(true);
   private next = 0; private wait = 0; private seed = 5;
-  private uT = { value: 0 }; private uTexel = { value: 1 / 1400 };
+  private uT = { value: 0 }; private uTexel = { value: 1 / 1400 }; private uEven = { value: 1 };
 
   constructor(private sites: Site[], depth: { value: THREE.Texture | null }) {
     const g = new THREE.InstancedBufferGeometry(), v: number[] = [], ix: number[] = [];
@@ -41,9 +41,9 @@ export class Fireworks {
     }
     g.setAttribute('dir', new THREE.InstancedBufferAttribute(dir, 4)); g.setAttribute('slot', new THREE.InstancedBufferAttribute(slot, 2)); g.instanceCount = n;
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
-      uniforms: { uP: { value: this.place }, uC: { value: this.tint }, uK: { value: this.form }, uT: this.uT, uF: view, uAll: { value: FULL }, uTexel: this.uTexel, tDepth: depth },
+      uniforms: { uP: { value: this.place }, uC: { value: this.tint }, uK: { value: this.form }, uT: this.uT, uF: view, uAll: { value: FULL }, uTexel: this.uTexel, uEven: this.uEven, tDepth: depth },
       transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: `attribute vec4 dir;attribute vec2 slot;uniform vec4 uP[${SLOTS}],uC[${SLOTS}],uK[${SLOTS}],uF,uAll;uniform float uT,uTexel;varying vec3 vC;varying float vA,vS;varying vec3 vD;${TO_VIEW}
+      vertexShader: `attribute vec4 dir;attribute vec2 slot;uniform vec4 uP[${SLOTS}],uC[${SLOTS}],uK[${SLOTS}],uF,uAll;uniform float uT,uTexel,uEven;varying vec3 vC;varying float vA,vS;varying vec3 vD;${TO_VIEW}
       vec3 fly(vec3 d,float t,float v,float drag,float g){float e=(1.-exp(-drag*t))/drag;return d*v*e+vec3(2.5*t,-g*(t-e)/drag,0.);}
       void main(){
         int s=int(slot.x);vec4 P=uP[s],K=uK[s];float age=uT-P.w,kind=K.x,life=K.y*(.72+.5*dir.w),v=K.z;
@@ -62,7 +62,7 @@ export class Fireworks {
           vec3 hot=vec3(1.,.93,.82),end=kind==2.?vec3(1.,.46,.13):uC[s].rgb;vec3 tone=heart?mix(vec3(1.,.95,.85),uC[s].brg,.45):uC[s].rgb;if(heart)end=tone;if(kind==5.)tone=vec3(1.,.95,.88);if(kind==4.){tone=vec3(1.,.60,.22);end=uC[s].rgb;}vC=mix(mix(hot,tone,smoothstep(.0,.16,x)),end*.8,smoothstep(.4,1.,x));
         }
         vec2 q=lonlat(a),o=q-lonlat(b);float L=length(o);vec2 n=L>1e-6?vec2(-o.y,o.x)/L:vec2(1.,0.);
-        float px=(uF.y-uF.x)*uTexel,w=max(px*.85,.75/length(a));bright*=min(1.,(.75/length(a))/(px*.55));
+        float px=(uF.y-uF.x)*uTexel,w=max(px*.85,.75/length(a));bright*=min(1.,(.75/length(a))/(px*.55*uEven));
         q+=n*position.y*w+(L>1e-6?o/L:vec2(0.))*(u<.01?w:0.);vS=position.y;vA=bright*uC[s].a;vD=vec3((lonlat(a)-uAll.xz)/(uAll.yw-uAll.xz),length(a));gl_Position=onView(q,uF);
       }`,
       fragmentShader: `uniform sampler2D tDepth;varying vec3 vC,vD;varying float vA,vS;${DEPTH}
@@ -81,8 +81,8 @@ export class Fireworks {
     this.site[i] = site; this.heard[i] = false; this.onLaunch?.(t + 1.5, site, this.form[i].z / 150, this.place[i]);
   }
 
-  /** Width of one picture dot, for drawing into another picture. */
-  texel(v: number) { this.uTexel.value = v; }
+  /** Width of one picture dot, for drawing into another picture. In a small one the sparks are drawn wider than they are, and `even` dims them to the same light. */
+  texel(v: number, even = false) { this.uTexel.value = v; this.uEven.value = even ? 1.55 : 1; }
   /** @param rate shells per second across the city */
   update(t: number, dt: number, rate: number, texel: number) {
     this.uT.value = t; this.uTexel.value = texel;
