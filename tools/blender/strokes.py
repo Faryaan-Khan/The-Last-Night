@@ -2,12 +2,12 @@
 import sys, numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter as G, sobel
-src, out = sys.argv[1], sys.argv[2]; W, H = 1536, 1006; rng = np.random.default_rng(8)
+src, out = sys.argv[1], sys.argv[2]; W, H = (int(k) for k in sys.argv[3].split('x')) if len(sys.argv) > 3 else (1536, 1006); AREA = W*H/(1536*1006); rng = np.random.default_rng(8)
 im = Image.open(src).convert('RGB'); a = im.width/im.height
 im = im.resize((round(H*a), H), Image.LANCZOS) if a > W/H else im.resize((W, round(W/a)), Image.LANCZOS); x = (im.width-W)//2; y = (im.height-H)//2; T = np.asarray(im.crop((x, y, x+W, y+H))).astype('f4')
 C = Image.fromarray(G(T, (30, 30, 0)).astype('uint8')); Z = Image.new('L', (W, H), 90)
 for R, n in ((26, 2600), (13, 9000), (6.5, 26000), (3.4, 38000)):
-    ref = G(T, (R*.45, R*.45, 0)); L = G(ref.mean(-1), R*.5); gx, gy = sobel(L, 1), sobel(L, 0); mag = np.hypot(gx, gy); err = np.abs(np.asarray(C).astype('f4')-ref).sum(-1); err = G(err, R*.7); p = (err+(4 if R > 10 else .5)).ravel(); p = (p/p.sum()).cumsum(); idx = np.searchsorted(p, rng.random(n)); d, dz = ImageDraw.Draw(C), ImageDraw.Draw(Z)
+    n = round(n*AREA); ref = G(T, (R*.45, R*.45, 0)); L = G(ref.mean(-1), R*.5); gx, gy = sobel(L, 1), sobel(L, 0); mag = np.hypot(gx, gy); err = np.abs(np.asarray(C).astype('f4')-ref).sum(-1); err = G(err, R*.7); p = (err+(4 if R > 10 else .5)).ravel(); p = (p/p.sum()).cumsum(); idx = np.searchsorted(p, rng.random(n)); d, dz = ImageDraw.Draw(C), ImageDraw.Draw(Z)
     for i in idx:
         py, px = divmod(int(min(i, W*H-1)), W); c = ref[py, px]*(1+rng.normal(0, .035))+rng.normal(0, 3.2, 3); pts = [(px, py)]; q = np.array((px, py), float); dv = None
         for _ in range(int(rng.integers(3, 8))):

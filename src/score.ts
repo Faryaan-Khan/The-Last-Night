@@ -20,11 +20,11 @@ const note = (cue: string, picture: number, sound: number) => (window as unknown
 
 export class Score {
   on = false; /** settles once the writing of the name can be heard */ silver: Promise<void> = Promise.resolve();
-  private x?: AudioContext; private master!: GainNode; private space!: Space; private cap!: AudioNode; private sky!: GainNode; private glass!: BiquadFilterNode; private wet!: BiquadFilterNode; private orbit: Placed[] = []; private drops: Placed[] = []; private ear?: AnalyserNode;
-  private g: Record<string, GainNode> = {}; private b: Record<string, AudioBuffer | undefined> = {}; private loop: Record<string, AudioBufferSourceNode> = {}; private held: Record<string, Shot | undefined> = {};
-  private s = 0; private was = 0; private t0 = 0; private go = false; private digit = 99; private booked: number[] = []; private take = 0; private bins = new Uint8Array(256); private bars = new Float32Array(7);
-  constructor(private base: string, on: boolean) { if (on) this.toggle(); }
-  private async start() {
+  protected x?: AudioContext; protected master!: GainNode; protected space!: Space; protected cap!: AudioNode; protected sky!: GainNode; protected glass!: BiquadFilterNode; protected wet!: BiquadFilterNode; protected orbit: Placed[] = []; protected drops: Placed[] = []; protected ear?: AnalyserNode;
+  protected g: Record<string, GainNode> = {}; protected b: Record<string, AudioBuffer | undefined> = {}; protected loop: Record<string, AudioBufferSourceNode> = {}; protected held: Record<string, Shot | undefined> = {};
+  protected s = 0; protected was = 0; protected t0 = 0; protected go = false; protected digit = 99; protected booked: number[] = []; protected take = 0; protected bins = new Uint8Array(256); protected bars = new Float32Array(7);
+  constructor(protected base: string, on: boolean) { if (on) this.toggle(); }
+  protected async start() {
     preload(this.base); const x = this.x = new AudioContext({ latencyHint: 'balanced' }), filter = (type: BiquadFilterType, f: number, gain = 0) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; return n; };
     const ear = this.ear = x.createAnalyser(); ear.fftSize = 512; ear.smoothingTimeConstant = .55; const limit = () => { const c = x.createDynamicsCompressor(); c.threshold.value = -9; c.knee.value = 8; c.ratio.value = 5; c.attack.value = .004; c.release.value = .22; return c; }; // only catches peaks, so a burst keeps its punch
     this.space = new Space(x, n => {
@@ -48,7 +48,7 @@ export class Score {
     this.go = true;
   }
   /** (Re)start a loop from its first beat. */
-  private roll(f: string, at: number) { const b = this.b[f]; if (!b || !this.x) return; const n = this.x.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = f === 'pulse' ? 0 : .06; n.loopEnd = b.duration - (f === 'pulse' ? 0 : .06); n.connect(this.g[f]); try { this.loop[f]?.stop(at); } catch { /* not started yet */ } n.start(at); this.loop[f] = n; }
+  protected roll(f: string, at: number) { const b = this.b[f]; if (!b || !this.x) return; const n = this.x.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = f === 'pulse' ? 0 : .06; n.loopEnd = b.duration - (f === 'pulse' ? 0 : .06); n.connect(this.g[f]); try { this.loop[f]?.stop(at); } catch { /* not started yet */ } n.start(at); this.loop[f] = n; }
   toggle() { this.on = !this.on; if (this.on && !this.x) this.start().catch(() => { this.on = false; }); if (this.on) this.x?.resume(); if (this.x) { this.master.gain.cancelScheduledValues(0); this.master.gain.setTargetAtTime(this.on ? .9 : 0, this.x.currentTime, this.on ? .25 : .08); } }
   /** How loud seven bands are right now, 0 to 1, for the sound switch. */
   levels(dt: number) {
@@ -57,12 +57,12 @@ export class Score {
     return this.bars;
   }
   /** Time between asking for a sound and hearing it, longest on wireless headphones. */
-  private get lag() { return this.x ? Math.min(.3, (this.x.baseLatency || 0) + (this.x.outputLatency || 0)) : 0; }
-  private play(f: string, v: number, o: { rate?: number; in?: number; from?: number; dir?: Dir; room?: number; to?: AudioNode } = {}): Shot | undefined {
+  protected get lag() { return this.x ? Math.min(.3, (this.x.baseLatency || 0) + (this.x.outputLatency || 0)) : 0; }
+  protected play(f: string, v: number, o: { rate?: number; in?: number; from?: number; dir?: Dir; room?: number; to?: AudioNode } = {}): Shot | undefined {
     const b = this.b[f]; if (!this.go || !this.on || !this.x || !b) return; const x = this.x, src = x.createBufferSource(), vol = x.createGain(), shot: Shot = { src, vol }, p = o.dir && this.space.place(o.dir);
     src.buffer = b; src.playbackRate.value = o.rate ?? 1; vol.gain.value = v; src.connect(vol); if (p) { vol.connect(p.in); p.out.connect(o.to ?? this.master); } else vol.connect(o.to ?? this.master); if (o.room) this.space.room(vol, o.room, !p); src.start(x.currentTime + Math.max(0, o.in ?? 0), o.from ?? 0); src.onended = () => { vol.disconnect(); if (p) this.space.drop(p); }; return shot;
   }
-  private stop(k: string, t = .15) { const h = this.held[k]; if (h && this.x) { h.vol.gain.setTargetAtTime(0, this.x.currentTime, t); h.src.stop(this.x.currentTime + t * 6); } this.held[k] = undefined; }
+  protected stop(k: string, t = .15) { const h = this.held[k]; if (h && this.x) { h.vol.gain.setTargetAtTime(0, this.x.currentTime, t); h.src.stop(this.x.currentTime + t * 6); } this.held[k] = undefined; }
   /**
    * A shell that will burst in `due` seconds. Real sound would need two to seven seconds from these towers; films cheat, and so does this:
    * the near ones land on the flash and the far ones roll in just after it.

@@ -1,10 +1,14 @@
 @import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource/old-standard-tt/latin-400.css';
+@import '@fontsource/old-standard-tt/latin-700.css';
+@import '@fontsource/homemade-apple/latin-400.css';
+@import '@fontsource/special-elite/latin-400.css';
 *{box-sizing:border-box;margin:0}
 html{background:#000;color:#e9e6e0;font-family:'Archivo Variable',Arial,sans-serif;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
 html::-webkit-scrollbar{display:none}
 body.locked{overflow:hidden}
 #view{position:fixed;inset:0;width:100vw;height:100lvh;display:block;touch-action:pan-y}
-#track{height:760vh}
+#track{height:2410vh}
 #bars{position:fixed;inset:0;pointer-events:none;z-index:2;border:solid #000;border-width:clamp(0px,calc((100vh - 100vw/2.2)/2),11vh) 0}
 .line{position:fixed;z-index:3;left:50%;bottom:max(3.2vh,min(4.6vh,calc((100vh - 100vw/2.2)/4 - .7em)));transform:translateX(-50%);width:min(92vw,60ch);text-align:center;font-size:clamp(15px,1.25vw,20px);line-height:1.35;text-wrap:balance;letter-spacing:.01em;opacity:0;pointer-events:none;text-shadow:0 0 14px #000,0 0 4px #000}
 #gate{position:fixed;inset:0;z-index:5;overflow:hidden;--px:0;--ease:cubic-bezier(.76,0,.18,1)}
@@ -43,3 +47,16 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #go{gap:12px;align-items:center;flex-wrap:nowrap}#go button{flex:none;white-space:nowrap;font-weight:500;padding:0 24px;min-height:50px;background:none;border:0;border-radius:25px;color:#0a0c10;transition:transform .25s var(--ease)}#go .plain{color:#e9edf4;text-shadow:0 1px 6px #0009}#go .plain:hover{color:#fff}#go button:active{transform:scale(.97)}
 @media (max-aspect-ratio:1/1){#go button{flex:1 1 auto;padding:0 12px}}
 @media (max-height:460px){#go button{padding:0 16px;min-height:44px;border-radius:22px;font-size:14px}}
+/* scene 2: a piece held close. The same dark glass as the opening */
+#near[hidden],#pieces[hidden]{display:none}
+#near button{position:fixed;z-index:4;width:56px;height:56px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;border:0;color:#e9edf4;background:linear-gradient(160deg,#ffffff24,#ffffff08 45%,#ffffff14),#0a0c11a8;box-shadow:inset 0 0 0 1px #ffffff2e,inset 0 1px 0 #ffffff38,0 10px 30px #0008;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:background .25s,opacity .3s,transform .2s var(--ease,ease);animation:arrive .5s .25s both}
+#near button:hover{color:#fff;background:linear-gradient(160deg,#ffffff3a,#ffffff14 45%,#ffffff26),#0a0c11a8}#near button:active{transform:scale(.94)}#near button:disabled{opacity:.28;cursor:default}
+#near svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#prev{left:max(3.2vw,20px);top:calc(50% - 28px)}#next{right:max(3.2vw,20px);top:calc(50% - 28px)}#shut{right:max(3.2vw,20px);bottom:max(4.4vh,20px)}
+#tag{position:fixed;z-index:4;left:50%;bottom:max(4.4vh,20px);transform:translateX(-50%);width:min(64vw,52ch);text-align:center;line-height:1.4;font-size:15px;color:#b9bdc6;text-shadow:0 0 12px #000;animation:arrive .5s .25s both}
+#what{display:block;font-size:clamp(18px,1.5vw,24px);font-weight:480;color:#eef1f6}#count{font-variant-numeric:tabular-nums;margin-left:.9em}.held .line{visibility:hidden!important}
+#pieces button{position:fixed;left:50%;top:14px;z-index:6;transform:translateX(-50%);opacity:0;pointer-events:none;border-radius:23px;background:#14161a;color:#e9edf4;border-color:#ffffff38}#pieces button:focus-visible{opacity:1;pointer-events:auto}
+@media (max-aspect-ratio:1/1){#prev,#next{top:auto;bottom:max(13vh,96px)}#prev{left:calc(50% - 74px)}#next{right:calc(50% - 74px)}#shut{right:16px;bottom:auto;top:max(64px,9vh)}#tag{width:88vw;bottom:max(4vh,18px)}}
+@media (max-height:460px){#near button{width:46px;height:46px}#tag{bottom:8px;font-size:12px}#what{font-size:15px}#shut{bottom:10px}}
+.line[data-day]{color:#fff;font-weight:520;text-shadow:0 0 3px #001a2ecc,0 0 10px #001a2ee6,0 0 26px #001a2ecc,0 0 50px #001a2e99}
+#view.pull{cursor:grab}#view.pull:active{cursor:grabbing}
