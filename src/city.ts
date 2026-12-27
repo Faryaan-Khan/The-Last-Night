@@ -46,7 +46,7 @@ export class City {
         vec3 air=texture2D(tSky,u).rgb*.251+.0784,df=abs(c-air);c=mix(c,air,smoothstep(.062,.034,max(df.r,max(df.g,df.b)))*smoothstep(.70,.80,d));c+=${dither}*.007;c=max(c,0.);c=c*c*c*6.;
         float l=max(c.r,max(c.g,c.b));
         vec2 g=floor(u*vec2(900.,570.));float r=h1(g);c*=1.-.8*step(.97,r)*smoothstep(.35,.8,sin(uT*(.10+r*.2)+r*90.))*step(.12,l)*(1.-sky); // a few rooms go dark or come alive
-        c*=1.+.12*sin(uT*4.+r*60.)*(1.-sky)*smoothstep(.72,.9,d); // distant lamps shimmer in warm air
+        c*=1.+.12*sin(uT*4.+r*60.)*(1.-sky)*smoothstep(.72,.9,d)*smoothstep(.12,.30,l); // distant lamps shimmer in warm air, the haze between them does not
         vec2 s=texture2D(tShow,u).rg;s*=s;float m=s.x*2.;if(m>.0015)c+=lights(q.x,clamp(s.y/max(s.x,1e-4),0.,1.),1.)*m*uShow*1.5;
         vec2 e=vec2(1./512.,1./253.);vec2 w=(texture2D(tGlow,u+e*vec2(.5,.5)).rg+texture2D(tGlow,u+e*vec2(-.5,.5)).rg+texture2D(tGlow,u+e*vec2(.5,-.5)).rg+texture2D(tGlow,u-e*.5).rg)*.25;w*=w;if(w.x>1e-4){float gv=clamp(w.y/w.x,0.,1.),e2=smoothstep(${(-21.5 * D2R).toFixed(4)},${(-17 * D2R).toFixed(4)},q.x),e1=smoothstep(${(-54 * D2R).toFixed(4)},${(-50 * D2R).toFixed(4)},q.x);vec3 gl=mix(lights(${(-60 * D2R).toFixed(4)},gv,0.),lights(${(-30 * D2R).toFixed(4)},gv,0.),e1);gl=mix(gl,lights(max(q.x,${(-19.9 * D2R).toFixed(4)}),gv,0.),e2);c+=gl*w.x*uShow*.34;}
         vec3 f=texture2D(tFlash,u).rgb;f*=f;c+=(f.r*uL[0]+f.g*uL[1]+f.b*uL[2])*.085*(1.-sky);
