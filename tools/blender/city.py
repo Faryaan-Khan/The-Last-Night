@@ -10,16 +10,17 @@ LON=(-100,58); LAT=(-36,42)
 def lonr(d): return math.degrees(math.atan2(d@right,d@fwd))
 random.seed(4); rng=np.random.default_rng(4)
 bpy.ops.wm.read_factory_settings(use_empty=True); S=bpy.context.scene; PASS=os.environ.get('PASS','base')
-V=[];F=[];UV=[];AT=[]   # one big mesh: position, uv (m), seed, kind, height, tier
+V=[];F=[];UV=[];AT=[];OWN={}   # one big mesh: position, uv (m), seed, kind, height, tier; OWN: face -> (building, wall) for walls that carry a light show
 def quad(a,b,c,d,ua,ub,va,vb,at):
     n=len(V); V.extend((a,b,c,d)); F.append((n,n+1,n+2,n+3)); UV.extend(((ua,va),(ub,va),(ub,vb),(ua,vb))); AT.append(at)
-def prism(ring,z0,z1,seed,kind,h=None,tier0=None,roof=True):
+def prism(ring,z0,z1,seed,kind,h=None,tier0=None,roof=True,own=0):
     ring=np.asarray(ring); 
     if np.allclose(ring[0],ring[-1]): ring=ring[:-1]
     if Polygon(ring).exterior.is_ccw is False: ring=ring[::-1]
     u=0; h=h or z1
     for i in range(len(ring)):
         a,b=ring[i],ring[(i+1)%len(ring)]; L=math.hypot(*(b-a))
+        if own: OWN[len(F)]=(own,i%255+1)
         quad((*a,z0),(*b,z0),(*b,z1),(*a,z1),u,u+L,z0,z1,(seed,kind,h,z0 if tier0 is None else tier0)); u+=L
     if roof:
         n=len(V); V.extend((*p,z1) for p in ring); F.append(tuple(range(n,n+len(ring)))); UV.extend([(0,0)]*len(ring)); AT.append((seed,-1,h,0))
@@ -101,15 +102,23 @@ c2=CAM[:2]; RED=[]
 TRUE={'Four Seasons Place':343,'Menara Maxis':212,'Banyan Tree Signature':240,'Vortex Tower':235,'Equatorial Plaza':230,'Menara AmBank':210,'THE FACE Platinum':207,'The Face Platinum':207,'Menara 3 Petronas':267,'Menara Multi-Purpose':198,'Menara Citibank':190,'Menara Bangkok Bank':187,'Pavilion Suites':230,'Public Mutual':179}
 # buildings that put on a show: every side the window can see is exported, wrapped by one running measure round the plan
 SHOW={'Four Seasons Place':0,'Menara Permata Sapura':1,'Banyan Tree Signature':2,'Equatorial Plaza':3,'Vortex Tower':4,'Menara 3 Petronas':5,'Menara Maxis':6,'Menara AmBank':7,'ONE KL':8,'Mandarin Oriental':5,'The RuMa':9,'The Face Platinum':3,'THE FACE Platinum':3,'The FACE Victory':8,'Menara Bangkok Bank':2,'The Ritz-Carlton Residences':6,'AIA Cap Square':1,'Hampshire Place Luxury':8,'Hampshire Place Office':2,'Menara Citibank':4,'Pavilion Suites':7,'Pavilion Residences Tower 1':2,'Pavilion Residences Tower 2':2,'Menara KPJ':6,'Parkview Service':9,'Menara Darussalam':9,'Menara TA One':4,'Idaman Residence':7}
-FEST=[]
-def fest(name,style,ring,h,i):
-    r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; own=Polygon(r); u=0; fs=[]
+SR=random.Random(5)   # its own dice, so the city keeps its heights
+def sign(p,h,dist):   # on the widest wall that faces the window, clear of its corners
+    r=np.array(p.exterior.coords)[:-1]; r=r if p.exterior.is_ccw else r[::-1]; best=None
+    for a,b in zip(r,np.roll(r,-1,0)):
+        L=np.hypot(*(b-a)); n=np.array((b[1]-a[1],a[0]-b[0]))/max(L,.1); m=(a+b)/2-c2; f=-(n@m)/np.hypot(*m)
+        if f>.35 and L>14 and (best is None or L*f>best[0]): best=(L*f,a,b,L,n)
+    if not best: return
+    _,a,b,L,n=best; w_=min(L*.55,26,max(12,dist*.022)); hh=w_/7.2; e=(b-a)/L; s0=(L-w_)*SR.choice((.12,.5,.88)); q0=a+e*s0+n*.35; q1=q0+e*w_; k_=SR.randrange(8)
+    quad((*q0,h-hh-.5),(*q1,h-hh-.5),(*q1,h-.5),(*q0,h-.5),0,1,k_,k_+1,(k_,13,h,SR.choice((0,0,1,2,3))))
+FEST=[]; NAMES=json.load(open('../../src/walls.json' if os.path.exists('../../src/walls.json') else 'walls.json')); OID=[0]
+def fest(name,style,ring,h,i,oid):
+    r=np.asarray(ring)[:-1]; r=r if Polygon(r).exterior.is_ccw else r[::-1]; u=0; fs=[]
     for k in range(len(r)):
         a,b=r[k],r[(k+1)%len(r)]; L=float(np.hypot(*(b-a))); m=(a+b)/2-c2; nr=np.array((b[1]-a[1],a[0]-b[0]))
-        hid=own.buffer(-.4); seen=any(LineString([c2,a+(b-a)*t]).intersection(hid).length<1.5 for t in (.1,.5,.9))   # a wall behind another wing of its own building stays dark
-        if nr@m<0 and L>1.2 and seen: loc3=lambda q:[round(float((q-c2)@right),2),round(float(-((q-c2)@fwd)),2)]; fs.append([*loc3(a),*loc3(b),round(u,1),round(L,2)])
+        if nr@m<0 and L>1.2: loc3=lambda q:[round(float((q-c2)@right),2),round(float(-((q-c2)@fwd)),2)]; fs.append([*loc3(a),*loc3(b),round(u,1),round(L,2),k%255+1])
         u+=L
-    if fs: FEST.append({'n':name,'s':style,'h':round(h,1),'seed':i%97,'f':fs})
+    if fs: FEST.append({'n':name,'s':style,'h':round(h,1),'seed':i%97,'id':oid,'w':len(r),'f':fs})
 for i,r in enumerate(base):
     g=loc(r['geometry']); c=np.array(g.centroid.coords[0]); d=c-c2; dist=np.hypot(*d); fz=d@fwd
     if not(LON[0]-6<lonr(d)<LON[1]+6) or dist>5200 or dist<48: continue
@@ -128,18 +137,27 @@ for i,r in enumerate(base):
         if nm.startswith(k_): h=v_
     if dist<330: h=min(h,CAM[2]-75)
     kind=1 if (h>70 and random.random()<.62) else 0
-    P_=polys(shapely.simplify(g,.6)); kind=11 if 'Suria KLCC' in nm else kind; st=next((v_ for k_,v_ in SHOW.items() if nm.startswith(k_)),None)
-    if st is not None and P_: fest(nm,st,max(P_,key=lambda q:q.area).exterior.coords[:],h,i); kind=1 if st in (0,1,3,4,5,6,7) else kind
+    st=next((v_ for k_,v_ in SHOW.items() if nm.startswith(k_)),None); P_=polys(shapely.simplify(g,.6 if st is not None or h>90 or 'KLCC' in nm else min(2.2,.04*math.sqrt(a)+.6)));   # traced outlines wobble; ordinary walls are straight
+    kind=11 if 'Suria KLCC' in nm else kind;
+    big=max(P_,key=lambda q:q.area) if P_ else None; mine=0
+    if big is not None:
+        on=[w_ for w_ in NAMES if big.exterior.distance(Point(c2+right*(w_['p'][0][0]+w_['p'][1][0])/2-fwd*(w_['p'][0][2]+w_['p'][1][2])/2))<1.5]
+        if st is not None or on: OID[0]+=1; mine=OID[0]
+        for w_ in on:
+            if h>w_.get('of',0): w_['id']=mine; w_['of']=h
+    if st is not None and P_: fest(nm,st,big.exterior.coords[:],h,i,mine); kind=1 if st in (0,1,3,4,5,6,7) else kind
     for p in P_:
-        prism(p.exterior.coords[:],0,h,i,kind,h,-1 if dist<560 else 0)
+        prism(p.exterior.coords[:],0,h,i,kind,h,-1 if dist<560 else 0,own=mine if p is big else 0)
         plant=None
         if h>60 and a>500 and random.random()<.7:   # plant room so roofs are not all flat
             plant=shapely.affinity.scale(p,.5,.5); ph=h+5+random.random()*7; prism(plant.exterior.coords[:],h,ph,i,-2,h)
             if dist<1900 and ph<CAM[2]: parapet(plant.exterior.coords[:],ph,.7,.25,i); furnish(plant,ph,i,dist)
         if dist<1900 and h<CAM[2]+4 and 'Suria KLCC' not in nm: parapet(p.exterior.coords[:],h,1.15,.3,i); furnish(p,h,i,dist,plant)
-    if h>150: RED.append((*c,h+9))
+    if h>150:
+        q_=np.array(P_[0].representative_point().coords[0]) if P_ else c; can(q_,.22 if dist<900 else .4,h,h+16,-3,i,6); RED.append((*q_,h+16.6))   # aircraft warning light on its mast
+    if h>62 and st is None and not mine and P_ and SR.random()<.30: sign(P_[0],h,dist)
     n+=1
-print('buildings',n,'cam',CAM); json.dump(FEST,open('festive.json','w'),separators=(',',':')); print('festive',[(f['n'],f['h'],len(f['f'])) for f in FEST])
+print('buildings',n,'cam',CAM); json.dump(FEST,open('festive.json','w'),separators=(',',':')); [w_.pop('of',0) for w_ in NAMES]; json.dump(NAMES,open('walls_out.json','w'),separators=(',',':')); print('names without a building',[w_['p'][0] for w_ in NAMES if 'id' not in w_]); print('festive',[(f['n'],f['h'],len(f['f'])) for f in FEST])
 if os.environ.get('LIST'): sys.exit()
 # Petronas: two overlaid squares with rounded lobes between the points
 def star(area,rot,m=208):
@@ -295,9 +313,10 @@ def osl(mname,path,attrs,extra=None):
     return m
 S.render.engine='CYCLES'; S.cycles.shading_system=True
 import os
-fm=osl('facade',os.path.abspath('facade.osl'),{'seed':'seed','kind':'kind','bh':'height','tier':'tier'}); me.materials.append(fm)
+open('facade_here.osl','w').write(open('facade.osl').read().replace('signs.png',os.path.abspath('signs.png')))   # shaders only find pictures by their full path
+fm=osl('facade',os.path.abspath('facade_here.osl'),{'seed':'seed','kind':'kind','bh':'height','tier':'tier'}); me.materials.append(fm)
 for n_ in fm.node_tree.nodes:
-    if n_.type=='SCRIPT': n_.inputs['mode'].default_value={'base':0,'show':1,'flash':2}[PASS]
+    if n_.type=='SCRIPT': n_.inputs['mode'].default_value={'base':0,'show':1,'flash':2,'id':0}[PASS]
 # roads
 RV=[];RF=[];RU=[];RA=[]; lamps=[]
 width={'motorway':16,'trunk':15,'primary':14,'secondary':12,'tertiary':9,'residential':6,'unclassified':6,'service':4}
@@ -340,7 +359,7 @@ while len(tr)<1500:
     if len(bld.query(p,'within')) or len(wt.query(p,'within')): continue
     r=random.uniform(3,6.5); tr.append((*q,r*.9)); rr.append(r)
     if random.random()<.12: pl.append((*(q+rng.normal(0,4,2)),random.uniform(3,6)))
-scatter('trees',tr,rr,2,simple('leaf',(.035,.06,.025),.6),.85); scatter('parklamps',pl,.45,1,simple('pl',(0,0,0),em=(1,.8,.5),st=45))
+lobe=[(*(np.array(t[:2])+rng.normal(0,.55,2)*r),t[2]*rng.uniform(.75,1.35)) for t,r in zip(tr,rr) for _ in range(4)]; scatter('trees',lobe,[r*rng.uniform(.42,.72) for r in rr for _ in range(4)],2,simple('leaf',(.055,.085,.035),.7),.9); scatter('parklamps',pl,.45,1,simple('pl',(0,0,0),em=(1,.8,.5),st=45))
 def flat(name,geoms,z,m):
     v=[];f=[]
     for g in geoms:
@@ -350,7 +369,7 @@ def flat(name,geoms,z,m):
 flat('water',wat,.4,simple('water',(.01,.015,.02),.04)); 
 flat('ground',[Polygon([(-9000,-9000),(9000,-9000),(9000,9000),(-9000,9000)])],0,simple('ground',(.03,.03,.033),.45))
 def POST():
-    if PASS=='base': return
+    if PASS in ('base','id'): return
     w.node_tree.nodes['Background'].inputs[0].default_value=(0,0,0,1)
     for m in bpy.data.materials:
         if m is fm or not m.use_nodes: continue
@@ -372,7 +391,7 @@ v=S.view_layers[0]; v.use_pass_z=True
 POST()
 if os.environ.get('SAVE'): bpy.ops.wm.save_as_mainfile(filepath='city.blend')
 S.render.image_settings.file_format='OPEN_EXR'
-S.view_settings.view_transform='Raw'; S.render.filepath=''+{'base':'city','show':'show','flash':'flash'}[PASS]+'.exr'
+S.view_settings.view_transform='Raw'; S.render.filepath=''+{'base':'city','show':'show','flash':'flash','id':'id'}[PASS]+'.exr'
 if os.environ.get('EDGES'):
     seen=set()
     for (i0,i1,i2,i3),(sd,kd,h,_) in zip([f for f in F if len(f)==4],[a for f,a in zip(F,AT.tolist()) if len(f)==4]):
@@ -381,6 +400,21 @@ if os.environ.get('EDGES'):
         if 0<=kd<2 and L>18 and h>90 and z<1500 and LON[0]<lonr(d)<LON[1] and cosv>.35: print('EDGE',int(sd),'h',round(h),'L',round(L),'dist',round(z),'lon',round(lonr(d),1),'top',round(math.degrees(math.atan((h-CAM[2])/z)),1),'cos',round(cosv,2),a.round(1).tolist(),b.round(1).tolist())
 if os.environ.get('CROP'):
     a,b,c,d=map(float,os.environ['CROP'].split(',')); r_=S.render; r_.use_border=r_.use_crop_to_border=True; r_.border_min_x=(a-LON[0])/(LON[1]-LON[0]); r_.border_max_x=(b-LON[0])/(LON[1]-LON[0]); r_.border_min_y=(c-LAT[0])/(LAT[1]-LAT[0]); r_.border_max_y=(d-LAT[0])/(LAT[1]-LAT[0]); r_.filepath+=os.environ.get('TAG','')
+if PASS=='id':   # which wall of which building every pixel shows, so a light show can never spill onto its neighbour
+    from bpy import data as D_
+    own=np.zeros((len(F),2),'f'); 
+    for f_,o_ in OWN.items(): own[f_]=o_
+    def sheet(nm_,attr):
+        m=D_.materials.new(nm_); m.use_nodes=True; t=m.node_tree; t.nodes.clear(); e=t.nodes.new('ShaderNodeEmission'); o=t.nodes.new('ShaderNodeOutputMaterial'); t.links.new(e.outputs[0],o.inputs[0]); e.inputs[0].default_value=(0,0,0,1)
+        if attr:
+            c=t.nodes.new('ShaderNodeCombineXYZ'); t.links.new(c.outputs[0],e.inputs[0])
+            for k,a in enumerate(('own','wall')): n=t.nodes.new('ShaderNodeAttribute'); n.attribute_name=a; t.links.new(n.outputs['Fac'],c.inputs[k])
+        return m
+    for k,a in enumerate(('own','wall')): me.attributes.new(a,'FLOAT','FACE').data.foreach_set('value',own[:,k])
+    none=sheet('none',False)
+    for o_ in S.objects:
+        if o_.type=='MESH': o_.data.materials.clear(); o_.data.materials.append(sheet('id',True) if o_ is city else none)
+    w.node_tree.nodes['Background'].inputs[0].default_value=(0,0,0,1); S.cycles.samples=1; S.cycles.use_denoising=False; S.cycles.max_bounces=0; S.cycles.sample_clamp_indirect=0; S.cycles.sample_clamp_direct=0; S.cycles.pixel_filter_type='BOX'; S.cycles.filter_width=.01
 import time; t=time.time(); bpy.ops.render.render(write_still=True); print('render s',round(time.time()-t,1),S.render.image_settings.file_format)
 
 if PASS!='base' or os.environ.get('CROP'): sys.exit()

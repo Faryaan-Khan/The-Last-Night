@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { DEPTH, FULL, HASH, TO_VIEW, view } from './shared';
+import { FULL, HASH, TO_VIEW, WALL, view } from './shared';
 import type { Fireworks } from './fireworks';
 import FEST from './festive.json';
 
-type Fest = { n: string; s: number; h: number; seed: number; f: number[][] };
+type Fest = { n: string; s: number; h: number; seed: number; id: number; w: number; f: number[][] };
 const NAMED = ['Four Seasons Place', 'Menara 3 Petronas', 'ONE KL', 'Equatorial Plaza', 'Menara Permata Sapura', 'Menara Maxis']; // these go quiet at midnight, so the name can be read
 const FOOT = 178; // the window stands this far above the street
 
@@ -13,22 +13,22 @@ const FOOT = 178; // the window stands this far above the street
  */
 export class Facades {
   mesh: THREE.Mesh; u: Record<string, THREE.IUniform>; private word = document.createElement('canvas'); private wordTex = new THREE.CanvasTexture(this.word);
-  constructor(depth: { value: THREE.Texture | null }, uT: THREE.IUniform, shells: Fireworks) {
-    const pos: number[] = [], uv: number[] = [], info: number[] = [], named: number[] = [], side: number[] = [], ix: number[] = [];
-    for (const b of FEST as Fest[]) for (const [ax, az, bx, bz, u0, L] of b.f) {
+  constructor(walls: { value: THREE.Texture | null }, uT: THREE.IUniform, shells: Fireworks) {
+    const pos: number[] = [], uv: number[] = [], info: number[] = [], named: number[] = [], side: number[] = [], own: number[] = [], ix: number[] = [];
+    for (const b of FEST as Fest[]) for (const [ax, az, bx, bz, u0, L, wall] of b.f) {
       // the picture is a curved panorama: tall, near walls need small cells to follow it
       const nx = Math.ceil(L / 14), ny = Math.ceil(b.h / 16), n = pos.length / 3;
       for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
         const k = i / nx, y = 6 + (b.h - 6) * j / ny;
-        pos.push(ax + (bx - ax) * k, y - FOOT, az + (bz - az) * k); uv.push(u0 + L * k, y); info.push(b.h, b.s, b.seed); named.push(b.n === 'Menara Maxis' ? 2 : NAMED.some(n => b.n.startsWith(n)) ? 1 : 0); side.push(L * k, L);
+        pos.push(ax + (bx - ax) * k, y - FOOT, az + (bz - az) * k); uv.push(u0 + L * k, y); info.push(b.h, b.s, b.seed); named.push(b.n === 'Menara Maxis' ? 2 : NAMED.some(n => b.n.startsWith(n)) ? 1 : 0); side.push(L * k, L); own.push(b.id, wall, b.w);
         if (i < nx && j < ny) { const q = n + j * (nx + 1) + i; ix.push(q, q + 1, q + nx + 2, q, q + nx + 2, q + nx + 1); }
       }
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('info', new THREE.Float32BufferAttribute(info, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 2)); g.setAttribute('named', new THREE.Float32BufferAttribute(named, 1)); g.setIndex(ix);
-    this.u = { tDepth: depth, tWord: { value: this.wordTex }, uF: view, uAll: { value: FULL }, uT, uDim: { value: 1 }, uName: { value: 0 }, uParty: { value: 0 }, uBeat: { value: 0 }, uSeen: { value: shells.seen }, uSeenC: { value: shells.seenColour } };
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('info', new THREE.Float32BufferAttribute(info, 3)); g.setAttribute('side', new THREE.Float32BufferAttribute(side, 2)); g.setAttribute('own', new THREE.Float32BufferAttribute(own, 3)); g.setAttribute('named', new THREE.Float32BufferAttribute(named, 1)); g.setIndex(ix);
+    this.u = { tWalls: walls, tWord: { value: this.wordTex }, uF: view, uAll: { value: FULL }, uT, uDim: { value: 1 }, uName: { value: 0 }, uParty: { value: 0 }, uBeat: { value: 0 }, uSeen: { value: shells.seen }, uSeenC: { value: shells.seenColour } };
     this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: this.u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute vec3 info;attribute vec2 side;attribute float named;varying float nm;varying vec2 p,e;varying vec3 vD,b;uniform vec4 uF,uAll;${TO_VIEW}void main(){p=uv;e=side;nm=named;b=info;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
-      fragmentShader: `varying float nm;varying vec2 p,e;varying vec3 vD,b;uniform sampler2D tDepth,tWord;uniform float uT,uDim,uName,uParty,uBeat;uniform vec4 uSeen[6];uniform vec3 uSeenC[6];${HASH}${DEPTH}
+      vertexShader: `attribute vec3 info;attribute vec2 side;attribute vec3 own;attribute float named;varying vec3 ow;varying float nm;varying vec2 p,e;varying vec3 vD,b;uniform vec4 uF,uAll;${TO_VIEW}void main(){p=uv;e=side;ow=own;nm=named;b=info;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
+      fragmentShader: `varying float nm;varying vec2 p,e;varying vec3 ow;varying vec3 vD,b;uniform sampler2D tWalls,tWord;uniform float uT,uDim,uName,uParty,uBeat;uniform vec4 uSeen[6];uniform vec3 uSeenC[6];${HASH}${WALL}
       // a lamp line of width w repeated every d metres; fades to its average before it can shimmer
       float rows(float x,float d,float w){float a=fwidth(x),f=abs(fract(x/d)-.5)*d;float l=1.-smoothstep(w*.5-a*.5,w*.5+a*.5+.02,.5*d-f);return mix(w/d,l,clamp(d/(a*2.6)-.6,0.,1.));}
       vec3 mix3(vec3 a,vec3 c,vec3 d,float x){return x<.5?mix(a,c,x*2.):mix(c,d,x*2.-1.);}
@@ -44,7 +44,7 @@ export class Facades {
         sum*=gap*(.55+.9*a);return sum/(1.+max(sum.r,max(sum.g,sum.b))*.7);
       }
       void main(){
-        float d=metres(texture2D(tDepth,vD.xy).r);if(d<vD.z*.978||d>vD.z*1.05)discard;/* the picture stores distance in steps of 2%: anything nearer than that stands in front */
+        vec2 seen=onWall(tWalls,vD.xy,ow);if(seen.x<.01)discard;float vis=seen.x*seen.y; // only where the picture shows this very wall, or the one it meets at the corner
         float H=b.x,s=b.y,k=b.z,up=p.y/H,t=uT*(1.+uParty*.5);vec3 c=vec3(0.);float lamp=1.;
         float corner=min(e.x,e.y-e.x),aw=fwidth(p.x)+fwidth(p.y);
         if(s<.5){ // two ribbons of floor light climbing round the tower in opposite directions
@@ -76,7 +76,7 @@ export class Facades {
         if(nm>1.5&&uName>.001){ // round Menara Maxis the name bends with the wall
           vec2 v=vec2((H-6.-p.y)/138.,.5+(p.x-14.)/22.);float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tWord,vec2(1.-v.x,1.-v.y)).r:0.;ink*=smoothstep(v.x*.8,v.x*.8+.15,uName);
           c=c*lamp*tower+vec3(.62,1.,.86)*ink*2.6;lamp=1.;tower=1.;}
-        gl_FragColor=vec4(min(c*lamp,vec3(3.))*glass*uDim*tower*(1.+.35*uBeat)*haze*.42+mirrored(p,e,H,k)*(s>4.5&&s<5.5?.40:.82)*(nm>.5?1.-.72*uName:1.)*haze,1.);}` }));
+        gl_FragColor=vec4(min(c*lamp,vec3(3.))*glass*uDim*tower*(1.+.35*uBeat)*haze*.42+mirrored(p,e,H,k)*(s>4.5&&s<5.5?.40:.82)*(nm>.5?1.-.72*uName:1.)*haze,1.)*vis;}` }));
     this.wordTex.anisotropy = 8; this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   write(font: string) {

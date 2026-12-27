@@ -28,6 +28,9 @@ shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50
     float g=0; for (int i=-1;i<2;i++) for (int j=-1;j<2;j++) { float cx=floor(gx/26)+i, cy=floor(gy/26)+j; if (h1(cx,cy,5)<.42) { float ox=(cx+.2+.6*h1(cx,cy,6))*26-gx, oy=(cy+.2+.6*h1(cx,cy,7))*26-gy, d2=ox*ox+oy*oy; vector to=normalize(vector(ox,oy,2.6)); g+=(.25+.75*max(0,dot(normalize(N),to)))/(1+d2*.045)*(.5+h1(cx,cy,8)); } }
     float gear=kind>-1.5?1:(kind<-4.5&&kind>-5.5?1:1.9); // paint and zinc catch more of it than tar
     Emit=c*gear*(color(1,.68,.40)*g*1.15+color(.135,.126,.128)*(.35+.80*up)); Base=c; return; }
+  if (kind>12.5 && kind<13.5) { // a lit sign standing on the roof edge: seed picks the line of the sheet, tier the lamp colour
+    if (mode>.5) { Emit=0; Base=.03; Rough=.6; return; }
+    float ink=texture("signs.png",pu,1-(2*seed+1-pv)/8,"wrap","clamp"); color lamp=tier<.5?color(1,.97,.92):(tier<1.5?color(1,.13,.08):(tier<2.5?color(.35,.72,1):color(1,.74,.30))); Emit=lamp*ink*1.5+color(.012); Base=.03; Rough=.5; return; }
   color warm=color(1,.62,.30), neutral=color(1,.86,.66), cool=color(.78,.90,1);
   if (kind>11.5) { // skylights of the mall: white frames over a dim hall
     if (mode>.5 && mode<1.5) { Emit=0; Base=0; Rough=1; Metal=0; return; } if (mode>1.5) { Emit=0; Base=.12; return; }
@@ -111,12 +114,12 @@ shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50
   // street light climbs the lower floors, balconies and slab edges catch it
   float vert=.72+.5*cellnoise(floor(pu/(bw*3)),seed+3); float slab=smoothstep(.0,.03,y)*(1-smoothstep(.12,.16,y)); color skin=office?color(.05,.055,.06):mix(color(.34,.31,.28),color(.16,.16,.17),s1);
   Emit+=skin*(1-win)*(color(1,.62,.32)*(.16*exp(-pv/16)+.03*exp(-pv/90))+color(.020,.022,.028))*(.7+.9*slab)*vert*(office?1:1.5);
-  // floodlit fronts, coloured fins and roof signs, as on the real skyline
+  // the glow of the city comes from one side, so every tower shows which way its walls turn
+  float turn=max(0,dot(normalize(N),vector(.832,.555,0))); Emit+=(office?color(.040,.043,.050)*(.55+.45*y):skin*color(.13,.115,.105))*(.10+1.15*turn*turn)*(.55+.8*exp(-pv/70));
+  // floodlit fronts and coloured fins, as on the real skyline
   float s4=cellnoise(seed+71.5), s5=cellnoise(seed+93.5), s6=cellnoise(seed+113.5);
   color tint=s5<.42?color(1,.52,.16):(s5<.58?color(1,.24,.20):(s5<.70?color(.20,1,.55):(s5<.84?color(.25,.72,1):color(.95,.30,.80))));
   if (height>45 && s4<.17 && tier>-.5) { float fin=smoothstep(.30,.42,abs(fract_(pu/(bw*(2+floor(3*s6))))-.5)); float t=pv/height;
     float wash=(s6<.5?exp(-pv/38)+.35*exp(-(height-pv)/14):.35+.4*exp(-(height-pv)/20)); Emit+=mix(tint,color(1,.8,.6),.25)*skin*3.2*wash*(1-win*.9)*(.25+.75*fin); }
-  if (height>62 && s4>.40 && s4<.80) { float top=height-pv, a=pu-3-6*s6, L=9+16*s5; float hh=2.6+2.4*s2;
-    if (a>0 && a<L && top>1.2 && top<1.2+hh) { float g=hh*.62; float cx=fract_(a/g), ci=floor(a/g), cy=(top-1.2)/hh; float ink=step(.35,h1(ci*3+floor(cx*3.99),floor(cy*3.99),seed+5))*step(cx,.84)*step(.06,cy)*step(cy,.94); color sc=s6<.3?color(1,1,1):(s6<.5?color(.15,.75,1):(s6<.68?color(1,.10,.08):(s6<.85?color(1,.75,.12):color(.12,1,.42)))); Emit=mix(Emit,sc*1.9,ink); } }
   if (mode>1.5) { Emit=0; Base=office?mix(color(.16),color(.05),win):mix(skin*1.4,color(.05),win); Rough=.4; Metal=0; }
 }

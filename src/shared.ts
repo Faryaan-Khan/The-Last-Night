@@ -22,5 +22,8 @@ float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i)
 /** Direction to window position and back. */
 export const TO_VIEW = `vec2 lonlat(vec3 p){vec3 d=normalize(p);return vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));}
 vec4 onView(vec2 q,vec4 w){return vec4((q.x-w.x)/(w.y-w.x)*2.-1.,(q.y-w.z)/(w.w-w.z)*2.-1.,0.,1.);}`;
+/** How much of this spot is the given wall (building, wall or 0 for any, walls in the plan), and how deep it lies in the shade of what stands in front. */
+export const WALL = `vec2 onWall(sampler2D t,vec2 u,vec3 b){vec2 n=vec2(textureSize(t,0)),q=u*n-.5;ivec2 i=ivec2(floor(q)),m=ivec2(n)-1;vec2 f=q-floor(q),o=vec2(0.);
+  for(int k=0;k<4;k++){ivec2 e=ivec2(k&1,k>>1);vec3 c=floor(texelFetch(t,clamp(i+e,ivec2(0),m),0).rgb*255.+.5);float g=(e.x==1?f.x:1.-f.x)*(e.y==1?f.y:1.-f.y)*step(abs(c.r-b.x),.5)*(b.y<.5?1.:max(step(abs(c.g-b.y),1.5),step(b.z-1.5,abs(c.g-b.y))));o+=vec2(1.,c.b/248.)*g;}return vec2(o.x,o.y/max(o.x,1e-3));}`;
 /** Distances are stored as a logarithm from 40 m to 9 km. */
 export const DEPTH = `float metres(float v){return v>.995?1e6:40.*exp(v*log(225.));}`;

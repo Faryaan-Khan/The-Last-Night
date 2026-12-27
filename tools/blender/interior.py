@@ -95,7 +95,7 @@ def chair(cx,cy,r):
 chair(-3.15,-5.0,math.radians(-28)); chair(-4.7,-2.6,math.radians(-72))
 T=Matrix.Translation((-3.75,-3.75,0)); lathe((-3.75,-3.75,.474),[(0,0),(.225,0),(.262,.016),(.268,.026),(.262,.036),(0,.036)],'walnut',56)
 for i in range(3): a=math.radians(20+120*i); leg((.235*math.cos(a),.235*math.sin(a),0),(.13*math.cos(a),.13*math.sin(a),.476),T)
-cyl((-3.75,-3.75,.30),.135,.014,'brass',seg=40)
+cyl((-3.75,-3.75,.30),.172,.014,'brass',seg=40)   # the tray rests against the legs
 lathe((-3.70,-3.80,.51),[(0,0),(.036,0),(.042,.09),(.038,.09),(.033,.012),(0,.012)],'glass')
 box((-2.9,-3.7,.012),(4.6,3.6,.024),'rug',.008,math.radians(-3))
 # floor lamp: a hollow linen drum with rolled hems, a bulb inside, a turned walnut stem with brass collars on a weighted brass foot

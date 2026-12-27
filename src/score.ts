@@ -25,7 +25,7 @@ export class Score {
   private s = 0; private was = 0; private t0 = 0; private go = false; private digit = 99; private booked: number[] = []; private take = 0; private bins = new Uint8Array(256); private bars = new Float32Array(7);
   constructor(private base: string, on: boolean) { if (on) this.toggle(); }
   private async start() {
-    preload(this.base); const x = this.x = new AudioContext({ latencyHint: 'interactive' }), filter = (type: BiquadFilterType, f: number, gain = 0) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; return n; };
+    preload(this.base); const x = this.x = new AudioContext({ latencyHint: 'balanced' }), filter = (type: BiquadFilterType, f: number, gain = 0) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; return n; };
     const ear = this.ear = x.createAnalyser(); ear.fftSize = 512; ear.smoothingTimeConstant = .55; const limit = () => { const c = x.createDynamicsCompressor(); c.threshold.value = -9; c.knee.value = 8; c.ratio.value = 5; c.attack.value = .004; c.release.value = .22; return c; }; // only catches peaks, so a burst keeps its punch
     this.space = new Space(x, n => {
       if (n === 2) { const c = limit(); c.connect(x.destination); c.connect(ear); return c; }
@@ -34,8 +34,8 @@ export class Score {
     this.cap = this.space.out; this.master = x.createGain(); this.master.gain.value = 0; this.master.connect(this.cap);
     // everything outside comes through the window: glass turns the top down, and turning away from it takes more
     this.sky = x.createGain(); this.glass = filter('lowpass', 9000); this.glass.Q.value = -3; this.sky.connect(filter('highshelf', 2200, -5)).connect(this.glass).connect(this.master);
-    this.space.room(this.glass, .30, true);
-    // rain runs down both windows, so it is heard along them: far left, ahead and right, each from its own stretch of the recording
+    this.space.room(this.glass, .10, true);
+    // the rain is one untouched stereo recording lying along the window, and stays there when the camera turns away
     this.wet = filter('lowpass', 5200); this.wet.connect(this.master);
     document.addEventListener('visibilitychange', () => { if (document.hidden) x.suspend(); else if (this.on) x.resume(); });
     this.silver = Promise.all([ready.silver, x.resume()]).then(([b]) => { if (!b) return; this.b.silver = b; const n = x.createBufferSource(); n.buffer = b; const p = this.space.place([-1, .1, -.7]); n.connect(p.in); p.out.connect(this.cap); this.space.room(n, .22); n.start();
@@ -43,7 +43,7 @@ export class Score {
     await Promise.all(FILES.map(async f => { this.b[f] = await ready[f]; }));
     for (const f of LOOPS) { const g = this.g[f] = x.createGain(); g.gain.value = 0; if (f === 'pulse') { g.connect(this.master); this.space.room(g, .10, true); }
       if (f === 'drone') { const s = x.createChannelSplitter(2); g.connect(s); for (let c = 0; c < 2; c++) { const p = this.space.place([c ? 1 : -1, 0, 0]); s.connect(p.in, c); p.out.connect(this.master); this.orbit.push(p); } } // the two halves of the low music circle the listener
-      if (f === 'rain') ([[-1, .1, .35], [-.35, .1, -1], [.75, .1, -.8]] as Dir[]).forEach((d, i) => { const p = this.space.place(d), late = x.createDelay(1); late.delayTime.value = i * .37; g.connect(late).connect(p.in); p.out.connect(this.wet); });
+      if (f === 'rain') { const s = x.createChannelSplitter(2); g.connect(s); ([[-1, 0, -.3], [1, 0, -.3]] as Dir[]).forEach((d, c) => { const p = this.space.place(d); s.connect(p.in, c); p.out.connect(this.wet); }); }
       this.roll(f, x.currentTime); }
     this.go = true;
   }
