@@ -12,6 +12,15 @@ const dither = `(grain(gl_FragCoord.xy+floor(fract(uT)*911.))-.5)`;
  * The night outside. Buildings come from one long Blender render; everything that moves is added live:
  * the towers' celebration lights, the shows on other facades, fireworks and the light they throw.
  */
+/** The colour each building throws the name in, how soft its edge is in metres, and how strong. */
+const LIGHT: Record<number, { c: [number, number, number]; soft: number; k: number }> = {
+  25: { c: [1, .45, .09], soft: 1.1, k: 1.25 }, // Four Seasons Place, amber like its ribbons
+  20: { c: [.12, .52, 1], soft: .6, k: 1.7 }, // Petronas Tower 3, blue on the pale steel
+  12: { c: [1, .16, .62], soft: 1.0, k: 1.5 }, // rose out of the mosaic
+  27: { c: [.10, .86, .95], soft: 1.0, k: 1.5 }, // cyan
+  23: { c: [.58, .34, 1], soft: 1.0, k: 1.5 }, // violet
+  13: { c: [1, .40, .12], soft: 1.0, k: 1.5 }, // copper
+};
 export class City {
   scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera();
   depth: { value: THREE.Texture | null } = { value: null }; ids = { value: null as THREE.Texture | null };
@@ -63,34 +72,39 @@ export class City {
 
   /** A show on a real facade: light between the floors and mullions, never a flat screen. */
   private addWall(wall: Wall) {
+    const light = LIGHT[wall.id] || { c: [1, 1, 1], soft: 0, k: 1 };
     const c = document.createElement('canvas'), k = 1024 / Math.max(wall.w, wall.h); c.width = Math.round(wall.w * k); c.height = Math.round(wall.h * k);
     const tex = new THREE.CanvasTexture(c); tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 8;
     // small cells, so tall walls follow the curved panorama and the letters stay straight
     const pos: number[] = [], uv: number[] = [], ix: number[] = [], nx = 3, ny = Math.ceil(wall.h / 14), [A, B, , D] = wall.p;
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const a = i / nx, b = j / ny; pos.push(...[0, 1, 2].map(n => A[n] + (B[n] - A[n]) * a + (D[n] - A[n]) * b)); uv.push(a, b); if (i < nx && j < ny) { const q = j * (nx + 1) + i; ix.push(q, q + 1, q + nx + 2, q, q + nx + 2, q + nx + 1); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix);
-    const u: Record<string, THREE.IUniform> = { t: { value: tex }, tDigit: { value: this.digitTex }, tWalls: this.ids, uId: { value: wall.id }, uF: view, uAll: { value: FULL }, uT: this.plate.uT, uCount: { value: 11 }, uName: { value: 0 }, uOn: { value: 1 }, uSeed: { value: this.walls.length * 3.7 + 1 }, uM: { value: new THREE.Vector2(wall.w, wall.h) }, uMode: { value: wall.mode }, uBack: { value: wall.text === 'year' ? 0 : 1 } };
-    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, // light adds up, and the rooms behind the name go dark
+    const u: Record<string, THREE.IUniform> = { t: { value: tex }, tDigit: { value: this.digitTex }, tWalls: this.ids, uId: { value: wall.id }, uF: view, uAll: { value: FULL }, uT: this.plate.uT, uCount: { value: 11 }, uName: { value: 0 }, uOn: { value: 1 }, uSeed: { value: this.walls.length * 3.7 + 1 }, uM: { value: new THREE.Vector2(wall.w, wall.h) }, uMode: { value: wall.mode }, uBack: { value: wall.text === 'year' ? 0 : 1 }, uTint: { value: new THREE.Vector3(...light.c) }, uSoft: { value: light.soft }, uPower: { value: light.k } };
+    const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, premultipliedAlpha: true, // only ever light on top of the building
       vertexShader: `varying vec2 u;varying vec3 vD;uniform vec4 uF,uAll;${TO_VIEW}void main(){u=uv;vec2 q=lonlat(position);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),length(position));gl_Position=onView(q,uF);}`,
-      fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tWalls;uniform float uId,uT,uCount,uName,uOn,uSeed,uMode,uBack;uniform vec2 uM;${HASH}${WALL}
+      fragmentShader: `varying vec2 u;varying vec3 vD;uniform sampler2D t,tDigit,tWalls;uniform float uId,uT,uCount,uName,uOn,uSeed,uMode,uBack;uniform vec2 uM;uniform vec3 uTint;uniform float uSoft,uPower;${HASH}${WALL}
+      // the name out of a projector: 'm' metres of blur, never sharper than the distance allows
+      float thrown(vec2 q,float m){vec2 z=vec2(textureSize(t,0));float l=max(log2(max(m*z.y/uM.y,1.)),log2(max(max(fwidth(q.x)*z.x,fwidth(q.y)*z.y),1.)));vec2 o=vec2(m)/uM*.5;return(textureLod(t,q+o,l).r+textureLod(t,q-o,l).r+textureLod(t,q+vec2(o.x,-o.y),l).r+textureLod(t,q+vec2(-o.x,o.y),l).r)*.25;}
       void main(){
         vec2 seen=onWall(tWalls,vD.xy,vec3(uId,0.,0.));if(seen.x<.01)discard; // only where the picture shows this building
         vec2 p=u*uM;float up=u.y;
         float w=vn(vec2(p.x*.045+sin(up*5.+uT*.5+uSeed)*.8,p.y*.020-uT*.34+uSeed));vec3 c=vec3(0.);
         if(uCount<10.5){float n=uCount<.5?0.:uCount;float a=uM.x/uM.y,z=min(1.,a*.95);vec2 v=(u-.5)*vec2(a/z,1./z)*1.0+.5;if(uM.y>uM.x*2.5)v=(vec2(u.x,(u.y-.72)*uM.y/uM.x)-vec2(.5,0.))*1.05+.5;
           float ink=v.x>0.&&v.x<1.&&v.y>0.&&v.y<1.?texture2D(tDigit,vec2((floor(n)+v.x)/11.,v.y)).r:0.;float f=fract(uCount);c=vec3(1.,.90,.74)*ink*(1.5+1.6*smoothstep(.75,1.,f))*smoothstep(0.,.12,f);}
-        float back=0.;
-        if(uName>.001){float r,hot=0.;vec3 ink=vec3(1.,.90,.72),bed=vec3(0.);vec2 q=u; // each building brings the name in its own way
-          if(uMode<.5){r=smoothstep(up*.8,up*.8+.2,uName);bed=vec3(.40,.012,.010)*(.12+.25*w);} // silk, rising
-          else if(uMode<1.5){float n=floor((1.-up)*12.)/12.;r=smoothstep(n*.8,n*.8+.08,uName);ink=vec3(1.,.70,.26)*(.8+.5*pow(.5+.5*sin(up*7.+uT*1.6),6.));bed=vec3(.10,.045,.008);} // gold, letter by letter
-          else if(uMode<2.5){float col=h1(vec2(floor(p.x/2.2),uSeed));r=smoothstep((1.-up)*.6+col*.25,(1.-up)*.6+col*.25+.12,uName);ink=mix(vec3(.55,.82,1.),vec3(1.),up);bed=vec3(.004,.02,.06)*(.6+w);} // falling like rain, ice blue
-          else if(uMode<3.5){float k=h1(floor(p/vec2(4.,4.))+uSeed);r=smoothstep(k*.85,k*.85+.1,uName);ink=vec3(1.,.93,.98);bed=mix(vec3(.13,.01,.09),vec3(.03,.015,.14),h1(floor(p/vec2(6.,8.))+7.))*(.5+.5*sin(uT*.6+k*30.));} // tiles turning over
-          else{r=smoothstep(u.x*.8,u.x*.8+.2,uName);float s=fract(uT*.16)*2.4-.7;ink=vec3(.80,.90,1.)*(.9+1.3*exp(-pow((u.x+u.y*.25-s)*7.,2.)));bed=vec3(.006,.012,.03);} // a searchlight passing over steel letters
-          hot=smoothstep(0.,.08,r)*(1.-smoothstep(.1,1.,r));float i=texture2D(t,q).r;c=mix(vec3(1.,.6,.2)*hot*1.2,ink*i*1.75+bed*(1.-i)*uBack,r);back=r*uBack;}
+        float thr=0.;
+        if(uName>.001){float r,hot=0.,live=1.; // each building brings the name in its own way, always as coloured light on its own glass
+          if(uMode<.5){r=smoothstep(up*.8,up*.8+.2,uName);live=.86+.28*w;} // silk, rising
+          else if(uMode<1.5){float n=floor((1.-up)*12.)/12.;r=smoothstep(n*.8,n*.8+.08,uName);live=.84+.30*pow(.5+.5*sin(up*7.+uT*1.6),6.);} // letter by letter
+          else if(uMode<2.5){float col=h1(vec2(floor(p.x/2.2),uSeed));r=smoothstep((1.-up)*.6+col*.25,(1.-up)*.6+col*.25+.12,uName);live=.82+.30*w;} // falling like rain
+          else if(uMode<3.5){float k=h1(floor(p/vec2(4.,4.))+uSeed);r=smoothstep(k*.85,k*.85+.1,uName);live=.88+.18*sin(uT*.6+k*30.);} // tiles turning over
+          else{r=smoothstep(u.x*.8,u.x*.8+.2,uName);live=.88+.45*exp(-pow((u.x+u.y*.25-fract(uT*.16)*2.4+.7)*5.,2.));} // a searchlight passing
+          if(uBack>.5){hot=smoothstep(0.,.08,r)*(1.-smoothstep(.1,1.,r));float i=thrown(u,uSoft),h=thrown(u,uSoft*5.);c=(uTint*(i*.95+h*.22)+uTint*uTint*i*.25)*live*r*uPower+uTint*hot*i*.5;thr=1.;}
+          else{vec3 ink=uMode<1.5?vec3(1.,.70,.26)*(.8+.5*pow(.5+.5*sin(up*7.+uT*1.6),6.)):vec3(.80,.90,1.)*(.9+1.3*exp(-pow((u.x+u.y*.25-fract(uT*.16)*2.4+.7)*7.,2.)));hot=smoothstep(0.,.08,r)*(1.-smoothstep(.1,1.,r));c=mix(vec3(1.,.6,.2)*hot*1.2,ink*texture2D(t,u).r*1.75,r);}} // the year, elsewhere
         // lamps sit on the slab edges and mullions, so the building shows through
         float mx=abs(fract(p.x/1.5)-.5)*2.,fy=fract(p.y/4.);float lamp=smoothstep(.62,.98,mx)*(.35+.65*smoothstep(.0,.10,fy)*smoothstep(1.,.80,fy));lamp+=.30*smoothstep(.86,.98,fy);float bay=.55+.45*smoothstep(.0,.05,abs(fract(p.x/9.)-.5));float full=max(uName,step(uCount,10.5));lamp=mix(lamp,max(lamp,.62),full*.8);
+        if(thr>.5){float slab=smoothstep(.0,.10,fy)*smoothstep(1.,.86,fy),post=smoothstep(.0,.16,abs(fract(p.x/3.)-.5)*2.),pane=h1(floor(p/vec2(3.,4.))+uSeed),near=clamp(1.6-fwidth(p.y)*.8,0.,1.);lamp=mix(.62,(.34+.66*slab)*(.55+.45*post)*(.72+.42*pane),near);} // panes take the light unevenly, slabs and mullions cut it
         float edge=smoothstep(0.,.03,u.x)*smoothstep(1.,.97,u.x)*smoothstep(0.,.05,u.y);float haze=exp(-vD.z/2600.);
-        float own=smoothstep(0.,.02,u.y)*smoothstep(1.,.98,u.y)*edge;gl_FragColor=vec4(c*(.05+lamp)*mix(bay,1.,back*.6)*edge*uOn*haze*.62*seen.y,back*own*.93)*seen.x;}` }));
+        gl_FragColor=vec4(c*(.05+lamp)*mix(bay,1.,thr)*edge*uOn*haze*.62*seen.y,0.)*seen.x;}` }));
     m.frustumCulled = false; this.scene.add(m); this.walls.push({ u, tex, c, wall });
   }
 
