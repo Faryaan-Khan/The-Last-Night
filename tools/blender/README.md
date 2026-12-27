@@ -9,7 +9,7 @@ Python 3.13 with `bpy`, `numpy`, `scipy`, `pillow`, `pyarrow`, `s3fs` and `shape
 5. `python interior.py 2048 48` bakes the penthouse, and `python lightmaps.py` writes its light for the page. `python score.py` makes the music and rain, and `python shells.py <folder>` cuts the fireworks from real recordings. `python silver.py <folder>` makes the sound of the name being written and `python tick.py <folder>` the countdown.
 6. `python lagoon.py photo.jpg day.png` and `python strokes.py day.png ../../public/a/painting.webp` paint Le Morne.
 7. `python still.py` path trace the decanter, tumblers and leather box, and `python stillweb.py <folder>` packs them for the page.
-8. `python figure.py picture.png ../../public/a/` cuts out the figure and works out where rim light lands.
+8. `python figure.py picture.png ../../public/a/` cuts out the figure and works out where rim light lands. `python body.py ../../public/a/` then gives him a body: depth, the way every point faces and the light the folds let in. The hair was redrawn on the head of the same picture before cutting out.
 
 Building positions and outlines are real. Heights are recorded for the best-known towers and estimated for the rest.
 
