@@ -15,6 +15,6 @@ export function film(R: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Came
       // saturated lamps burn towards white instead of clipping to flat colour
       float m=max(c.r,max(c.g,c.b));c=mix(c,vec3(m),smoothstep(1.1,7.,m)*.55);
       c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);c=pow(clamp(c,0.,1.),vec3(1./2.2));c=smoothstep(-.012,1.02,c);
-      float g=h1(gl_FragCoord.xy+fract(uT)*91.7)+h1(gl_FragCoord.xy*1.7+fract(uT*1.3)*47.)-1.;c+=g*.020*(1.-l*.6);gl_FragColor=vec4(c*uFade,1.);}` });
+      float g=grain(gl_FragCoord.xy+floor(fract(uT)*911.))+grain(gl_FragCoord.yx+floor(fract(uT*1.3)*673.)+57.)-1.;c+=g*.015*(1.-l*.6);gl_FragColor=vec4(c*uFade,1.);}` });
   comp.addPass(pass); return { comp, u: pass.uniforms as Record<string, THREE.IUniform> };
 }

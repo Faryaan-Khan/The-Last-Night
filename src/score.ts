@@ -1,31 +1,98 @@
-import { clamp, ss } from './shared';
-// The mix. Loops are always running; the scene decides how loud each one is.
-const FILES = ['rain', 'drone', 'pulse', 'hit', 'key', 'boom', 'crackle'], LOOPS = ['rain', 'drone', 'pulse'];
+import { clamp, mix, ss } from './shared';
+import { Space, type Dir, type Placed } from './space';
+/**
+ * The mix, cut to the picture like a film.
+ * Loops always run and the camera decides how loud and how dull each one is; space.ts puts every sound where its source is. Single sounds are
+ * tied to what is seen: a shell is booked the moment it is launched, so its boom lands on the burst and not a frame late.
+ */
+const LOOPS = ['rain', 'drone', 'pulse'] as const, FILES = ['silver', ...LOOPS, 'hit', 'key', 'tick', 'boom-1', 'boom-2', 'boom-3', 'boom-4', 'boom-5', 'crackle-1', 'crackle-2'];
+type Shot = { src: AudioBufferSourceNode; vol: GainNode };
+/** Things that do not move: the countdown towers, the painting. The two windows meet at the left corner. */
+const TOWERS: Dir = [.05, .22, -1], PAINTING: Dir = [1, .04, .02];
+const ready: Record<string, Promise<AudioBuffer | undefined>> = {};
+/** Fetch and unpack everything while the opening is on screen, so nothing arrives late. This needs no click. */
+export function preload(base: string) {
+  const dec = new OfflineAudioContext(2, 1, 44100);
+  for (const f of FILES) ready[f] ??= fetch(base + f + '.mp3').then(r => r.arrayBuffer()).then(b => dec.decodeAudioData(b)).catch(() => undefined);
+}
+/** Picture time against sound time of every cue, collected only when a test asks for it. */
+const note = (cue: string, picture: number, sound: number) => (window as unknown as { __cues?: [string, number, number][] }).__cues?.push([cue, picture, sound]);
+
 export class Score {
-  on = false; private x?: AudioContext; private out!: GainNode; private lp!: BiquadFilterNode; private far!: BiquadFilterNode; private g: Record<string, GainNode> = {}; private b: Record<string, AudioBuffer> = {}; private fired: Record<string, boolean> = {}; private s = 0; private ok = false; private p?: Promise<void>; private lastBoom = 0;
+  on = false; /** settles once the writing of the name can be heard */ silver: Promise<void> = Promise.resolve();
+  private x?: AudioContext; private master!: GainNode; private space!: Space; private cap!: AudioNode; private sky!: GainNode; private glass!: BiquadFilterNode; private wet!: BiquadFilterNode; private orbit: Placed[] = []; private ear?: AnalyserNode;
+  private g: Record<string, GainNode> = {}; private b: Record<string, AudioBuffer | undefined> = {}; private loop: Record<string, AudioBufferSourceNode> = {}; private held: Record<string, Shot | undefined> = {};
+  private s = 0; private was = 0; private t0 = 0; private go = false; private digit = 99; private booked: number[] = []; private take = 0; private bins = new Uint8Array(256); private bars = new Float32Array(7);
   constructor(private base: string, on: boolean) { if (on) this.toggle(); }
   private async start() {
-    const x = this.x = new AudioContext(); this.out = x.createGain(); this.out.gain.value = 0; this.out.connect(x.createDynamicsCompressor()).connect(x.destination);
-    this.far = x.createBiquadFilter(); this.far.type = 'lowpass'; this.far.frequency.value = 900; this.far.connect(this.out); // everything outside is heard through thick glass
+    preload(this.base); const x = this.x = new AudioContext({ latencyHint: 'balanced' }), filter = (type: BiquadFilterType, f: number, gain = 0) => { const n = x.createBiquadFilter(); n.type = type; n.frequency.value = f; n.gain.value = gain; return n; };
+    const ear = this.ear = x.createAnalyser(); ear.fftSize = 512; ear.smoothingTimeConstant = .55; const limit = () => { const c = x.createDynamicsCompressor(); c.threshold.value = -9; c.knee.value = 8; c.ratio.value = 5; c.attack.value = .004; c.release.value = .22; return c; }; // only catches peaks, so a burst keeps its punch
+    this.space = new Space(x, n => {
+      if (n === 2) { const c = limit(); c.connect(x.destination); c.connect(ear); return c; }
+      const s = x.createChannelSplitter(n), m = x.createChannelMerger(n); for (let i = 0; i < n; i++) { const c = limit(); c.channelCount = 1; c.channelCountMode = 'explicit'; s.connect(c, i); c.connect(m, 0, i); if (i < 2) c.connect(ear); } m.connect(x.destination); return s;
+    });
+    this.cap = this.space.out; this.master = x.createGain(); this.master.gain.value = 0; this.master.connect(this.cap);
+    // everything outside comes through the window: glass turns the top down, and turning away from it takes more
+    this.sky = x.createGain(); this.glass = filter('lowpass', 9000); this.glass.Q.value = -3; this.sky.connect(filter('highshelf', 2200, -5)).connect(this.glass).connect(this.master);
+    this.space.room(this.glass, .10, true);
+    // the rain is one untouched stereo recording lying along the window, and stays there when the camera turns away
+    this.wet = filter('lowpass', 5200); this.wet.connect(this.master);
     document.addEventListener('visibilitychange', () => { if (document.hidden) x.suspend(); else if (this.on) x.resume(); });
-    await Promise.all(FILES.map(async f => { this.b[f] = await x.decodeAudioData(await (await fetch(this.base + f + '.mp3')).arrayBuffer()); }));
-    this.lp = x.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 5200;
-    for (const f of LOOPS) { const n = x.createBufferSource(); n.buffer = this.b[f]; n.loop = true; n.loopStart = .06; n.loopEnd = n.buffer.duration - .06; const g = this.g[f] = x.createGain(); g.gain.value = 0; if (f === 'rain') n.connect(this.lp).connect(g); else n.connect(g); g.connect(this.out); n.start(); }
-    this.ok = true; this.at(this.s);
+    this.silver = Promise.all([ready.silver, x.resume()]).then(([b]) => { if (!b) return; this.b.silver = b; const n = x.createBufferSource(); n.buffer = b; const p = this.space.place([-1, .1, -.7]); n.connect(p.in); p.out.connect(this.cap); this.space.room(n, .22); n.start();
+      p.sweep([[0, [-1, .12, -.7]], [1.6, [1, .12, -.7]], [1.75, [-.1, -.1, -1]], [2.6, [.9, -.1, -.7]], [4.2, [0, .3, 1]], [6, [-1, .2, 0]]]); }); // it follows the pen, then the ring passes behind the head
+    await Promise.all(FILES.map(async f => { this.b[f] = await ready[f]; }));
+    for (const f of LOOPS) { const g = this.g[f] = x.createGain(); g.gain.value = 0; if (f === 'pulse') { g.connect(this.master); this.space.room(g, .10, true); }
+      if (f === 'drone') { const s = x.createChannelSplitter(2); g.connect(s); for (let c = 0; c < 2; c++) { const p = this.space.place([c ? 1 : -1, 0, 0]); s.connect(p.in, c); p.out.connect(this.master); this.orbit.push(p); } } // the two halves of the low music circle the listener
+      if (f === 'rain') { const s = x.createChannelSplitter(2); g.connect(s); ([[-1, 0, -.3], [1, 0, -.3]] as Dir[]).forEach((d, c) => { const p = this.space.place(d); s.connect(p.in, c); p.out.connect(this.wet); }); }
+      this.roll(f, x.currentTime); }
+    this.go = true;
   }
-  toggle() { this.on = !this.on; if (this.on && !this.p) this.p = this.start().catch(() => { this.on = false; }); this.x?.resume(); this.p?.then(() => { if (this.x) this.out.gain.setTargetAtTime(this.on ? .9 : 0, this.x.currentTime, this.on ? 1.2 : .15); }); }
-  private play(f: string, v: number, rate = 1, wait = 0, pan = 0, to: AudioNode = this.out) { if (!this.ok || !this.on || !this.x) return; const n = this.x.createBufferSource(), g = this.x.createGain(), q = this.x.createStereoPanner(); n.buffer = this.b[f]; n.playbackRate.value = rate; g.gain.value = v; q.pan.value = pan; n.connect(g).connect(q).connect(to); n.start(this.x.currentTime + wait); }
-  /** Sound is slower than light: the towers are two seconds away, Merdeka 118 almost seven. */
-  boom(site: number, size: number) {
-    if (!this.x) return; const now = this.x.currentTime; if (now - this.lastBoom < .12) return; this.lastBoom = now; const wait = [2.1, 4.6, 6.9][site], v = [.34, .16, .10][site] * Math.min(1.3, size);
-    this.play('boom', v, .8 + Math.random() * .45, wait, [0, -.45, -.75][site] + (Math.random() - .5) * .4, this.far); if (site === 0 && Math.random() < .45) this.play('crackle', v * .42, .9 + Math.random() * .3, wait + .7, (Math.random() - .5) * .6, this.far);
+  /** (Re)start a loop from its first beat. */
+  private roll(f: string, at: number) { const b = this.b[f]; if (!b || !this.x) return; const n = this.x.createBufferSource(); n.buffer = b; n.loop = true; n.loopStart = f === 'pulse' ? 0 : .06; n.loopEnd = b.duration - (f === 'pulse' ? 0 : .06); n.connect(this.g[f]); try { this.loop[f]?.stop(at); } catch { /* not started yet */ } n.start(at); this.loop[f] = n; }
+  toggle() { this.on = !this.on; if (this.on && !this.x) this.start().catch(() => { this.on = false; }); if (this.on) this.x?.resume(); if (this.x) { this.master.gain.cancelScheduledValues(0); this.master.gain.setTargetAtTime(this.on ? .9 : 0, this.x.currentTime, this.on ? .25 : .08); } }
+  /** How loud seven bands are right now, 0 to 1, for the sound switch. */
+  levels(dt: number) {
+    if (this.on) this.ear?.getByteFrequencyData(this.bins); const B = [1, 2, 4, 7, 12, 22, 42, 80], order = [5, 3, 1, 0, 2, 4, 6];
+    for (let i = 0; i < 7; i++) { let m = 0; const k = order[i]; if (this.on && this.ear) for (let j = B[k]; j < B[k + 1]; j++) m = Math.max(m, this.bins[j]); const v = clamp((m / 255 - .18) * 1.25); this.bars[i] += (v - this.bars[i]) * (1 - Math.exp(-dt * (v > this.bars[i] ? 26 : 7))); }
+    return this.bars;
   }
-  private once(k: string, cond: boolean, back: boolean, fn: () => void) { if (cond && !this.fired[k]) { this.fired[k] = true; fn(); } else if (back) this.fired[k] = false; }
-  at(s: number) {
-    this.s = clamp(s); if (!this.ok || !this.x) return; const t = this.x.currentTime, set = (f: string, v: number) => this.g[f].gain.setTargetAtTime(v, t, .35);
-    const gap = ss(.415, .44, s) * (1 - ss(.453, .468, s)); // the held breath before midnight
-    set('rain', (.26 - .16 * ss(.1, .45, s)) * (1 - .85 * gap)); this.lp.frequency.setTargetAtTime(4200 - 3300 * ss(.08, .45, s), t, .4);
-    set('drone', (.30 + .34 * ss(.05, .40, s) - .24 * ss(.62, .80, s)) * (1 - .95 * gap)); set('pulse', .60 * ss(.22, .39, s) * (1 - gap) * (1 - ss(.58, .70, s)));
-    this.once('hit', s > .455, s < .40, () => this.play('hit', .85)); this.once('key', s > .80, s < .74, () => this.play('key', .55));
+  /** Time between asking for a sound and hearing it, longest on wireless headphones. */
+  private get lag() { return this.x ? Math.min(.3, (this.x.baseLatency || 0) + (this.x.outputLatency || 0)) : 0; }
+  private play(f: string, v: number, o: { rate?: number; in?: number; from?: number; dir?: Dir; room?: number; to?: AudioNode } = {}): Shot | undefined {
+    const b = this.b[f]; if (!this.go || !this.on || !this.x || !b) return; const x = this.x, src = x.createBufferSource(), vol = x.createGain(), shot: Shot = { src, vol }, p = o.dir && this.space.place(o.dir);
+    src.buffer = b; src.playbackRate.value = o.rate ?? 1; vol.gain.value = v; src.connect(vol); if (p) { vol.connect(p.in); p.out.connect(o.to ?? this.master); } else vol.connect(o.to ?? this.master); if (o.room) this.space.room(vol, o.room, !p); src.start(x.currentTime + Math.max(0, o.in ?? 0), o.from ?? 0); src.onended = () => { vol.disconnect(); if (p) this.space.drop(p); }; return shot;
+  }
+  private stop(k: string, t = .15) { const h = this.held[k]; if (h && this.x) { h.vol.gain.setTargetAtTime(0, this.x.currentTime, t); h.src.stop(this.x.currentTime + t * 6); } this.held[k] = undefined; }
+  /**
+   * A shell that will burst in `due` seconds. Real sound would need two to seven seconds from these towers; films cheat, and so does this:
+   * the near ones land on the flash and the far ones roll in just after it.
+   */
+  shell(due: number, site: number, size: number, dir: Dir) {
+    if (!this.x || !this.go || !this.on) return; const now = this.x.currentTime, wait = due + [.03, .20, .38][site], at = now + wait; this.booked = this.booked.filter(b => b > now - .2);
+    if (this.booked.some(b => Math.abs(b - at) < .07)) return; this.booked.push(at); const v = [.44, .20, .12][site] * Math.min(1.3, size);
+    const pool = site === 0 ? [1, 2, 3, 4, 5] : [1, 3, 5], pick = pool.filter(n => n !== this.take); this.take = pick[Math.floor(Math.random() * pick.length)]; // never the same take twice in a row
+    this.play(`boom-${this.take}`, v * [1, 1.15, 1, .9, 1][this.take - 1], { rate: (size > 1.1 ? .84 : .92) + Math.random() * .16, in: wait - this.lag, dir, to: this.sky }); note('burst ' + site, due, wait);
+    if (site === 0 && Math.random() < .4) this.play(`crackle-${Math.random() < .5 ? 1 : 2}`, v * .42, { rate: .92 + Math.random() * .2, in: wait + .30 - this.lag, dir, to: this.sky });
+  }
+  /**
+   * Once per frame.
+   * @param s where the film is, 0 to 1
+   * @param dir where the camera looks
+   * @param count seconds left on the towers; eleven when they show nothing
+   */
+  at(s: number, dir: Dir, count: number) {
+    const from = this.was; this.s = s = clamp(s); this.was = s; const az = Math.atan2(dir[0], -dir[2]); if (!this.go || !this.x) return; const x = this.x, t = x.currentTime, set = (p: AudioParam, v: number, k = .12) => p.setTargetAtTime(v, t, k), on = (at: number) => from < at && s >= at, back = (at: number) => from >= at && s < at;
+    // turning to the room: the city goes dull, quieter and to the left, and in front of the painting almost nothing is left of it
+    const away = ss(.35, 1.25, Math.abs(az)) * ss(.55, .72, s), still = ss(.62, .84, s), gap = ss(.425, .444, s) * (1 - ss(.4545, .4555, s)); // and the held breath before midnight
+    set(this.sky.gain, mix(1, .30, away) * mix(1, .22, still)); set(this.glass.frequency, mix(9000, 900, away) * mix(1, .55, still));
+    this.space.look(dir); const turn = (t - this.t0) * .42; this.orbit.forEach((p, i) => p.at([Math.cos(turn + i * Math.PI), .15 * Math.sin(turn * .7), Math.sin(turn + i * Math.PI)]));
+    set(this.g.rain.gain, mix(.26, .10, ss(.1, .45, s)) * (1 - .9 * gap) * mix(1, .30, still)); set(this.wet.frequency, mix(4600, 2200, ss(.08, .45, s)));
+    set(this.g.drone.gain, (.30 + .34 * ss(.05, .34, s)) * mix(1, .10, still) * (1 - .97 * gap), gap > 0 ? .05 : .12);
+    // the pulse builds until the countdown takes over, and starts again on the first beat of the new year
+    set(this.g.pulse.gain, .60 * ss(.16, .32, s) * (1 - ss(.335, .352, s)) + .5 * ss(.4555, .47, s) * (1 - ss(.60, .72, s)));
+    const digit = count > 10.5 ? 99 : Math.max(0, Math.floor(count)); if (digit < this.digit && s < .455 && s > from) { const near = 1 - digit / 10; this.play('tick', .34 + .46 * near, { rate: (digit % 2 ? .94 : 1) * (1 + .10 * near), dir: TOWERS, room: .5 }); note('digit ' + digit, 0, 0); } this.digit = digit;
+    if (on(.455)) { this.held.hit = this.play('hit', .9, { room: .35 }); this.roll('pulse', t); note('midnight', 0, 0); } if (back(.455)) { this.stop('hit', .08); this.stop('name', .08); }
+    if (on(.466)) this.held.name = this.play('silver', .5, { from: 2.36, dir: TOWERS, room: .6 }); // the blade and the bell, as the name lands on the towers
+    if (on(.80)) this.held.key = this.play('key', .6, { dir: PAINTING, room: .5 }); if (back(.78)) this.stop('key', .25);
   }
 }

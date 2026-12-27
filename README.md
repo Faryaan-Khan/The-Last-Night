@@ -15,7 +15,7 @@ It is an early test: one scene, the penthouse, from the window to the first clue
 | The page | TypeScript, Vite and three.js, with hand-written GLSL shaders |
 | The city | Python and Blender (Cycles), built from real building outlines in Overture Maps |
 | Fireworks, facade shows, rain, reflections | Computed live on the graphics card |
-| Music and sound | Synthesised in Python, mixed live with the Web Audio API |
+| Music and sound | Synthesised in Python and cut from CC0 recordings of real fireworks, mixed live with the Web Audio API |
 
 The heavy light is worked out beforehand, so the browser only has to add what moves. The page also lowers its own resolution step by step if a computer cannot hold full speed.
 

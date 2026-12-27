@@ -10,8 +10,11 @@
 <p class="line" data-in=".20" data-out=".33">The whole city is looking up</p>
 <p class="line" data-in=".50" data-out=".64">Nobody asked who paid for the lights</p>
 <p class="line" data-in=".83" data-out=".97">The first clue is an island in the Indian Ocean</p>
-<section id="gate"><div><h1>Faryaan Khan</h1><p id="load" role="status">Loading the city</p>
-<div id="go" hidden><button data-sound="1">Enter with sound</button><button data-sound="0" class="plain">Enter muted</button></div></div><small>The Last Night, test shot 2. City shapes from Overture Maps, © OpenStreetMap contributors. Painting after a photograph by dronepicr, CC BY 2.0.</small></section>
-<button id="mute" hidden>Sound off</button>
+<section id="gate">
+<div class="title"><h1 aria-label="Faryaan Khan"><span aria-hidden="true">Faryaan</span><span aria-hidden="true">Khan</span></h1>
+<div class="plate"><p class="film">The Last Night</p><p id="load" role="status">Loading the city</p><div class="rail" aria-hidden="true"><div class="bar"></div></div>
+<div id="go" hidden><button data-sound="1">Enter with sound</button><button data-sound="0" class="plain">Enter muted</button></div></div></div>
+<small>City shapes from Overture Maps, © OpenStreetMap contributors. Painting after a photograph by dronepicr, CC BY 2.0.</small></section>
+<button id="mute" type="button" role="switch" aria-label="Sound" hidden><svg viewBox="0 0 40 20" aria-hidden="true"><path d="M0 10H40"/></svg><span class="word" aria-hidden="true"><b>Sound on</b><b>Sound off</b></span></button>
 <div id="track" aria-hidden="true"></div>
 <script type="module" src="./src/main.ts"></script></body></html>
