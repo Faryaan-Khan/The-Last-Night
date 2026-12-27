@@ -8,7 +8,7 @@ OUT='../../public/a/'
 
 C=exr('city.exr')[...,:3].copy(); D=exr('dist.exr')[...,0].copy(); S=exr('show.exr')[...,:2].copy(); H,W=D.shape; F=exr("flash.exr")[...,:3].copy(); F=np.dstack([zoom(F[...,c],(H/F.shape[0],W/F.shape[1]),order=1) for c in range(3)]) if F.shape[1]!=W else F
 LON=np.radians((-100,58)); LAT=np.radians((-36,42)); lon=np.linspace(LON[0],LON[1],W)[None,:].repeat(H,0).astype('f4'); lat=np.linspace(LAT[1],LAT[0],H)[:,None].repeat(W,1).astype('f4'); sy=np.tan(lat)
-sky=D>5e4; dist=np.minimum(D,2e4); z=178+np.sin(lat)*dist; rng=np.random.default_rng(3)
+C0=C.copy(); sky=D>5e4; dist=np.minimum(D,2e4); z=178+np.sin(lat)*dist; rng=np.random.default_rng(3)
 def fbm(u,v,oct=6,seed=0,gain=.52):
     r=np.random.default_rng(seed); g=r.random((256,256)).astype('f4'); o=0;a=1;t=0
     for k in range(oct):
@@ -34,9 +34,11 @@ C=C*T+air*(1-T); hal=np.minimum(C,6); C=C*.88+(blur(C,2.0*k)*.08+blur(hal,7*k)*.
 def enc(x): return Image.fromarray((x*255+rng.random(x.shape[:2])[...,None]*.99).clip(0,255).astype('uint8'))
 def put(im,name,w,q=93): im=im if im.width==w else im.resize((w,round(w*H/W)),Image.LANCZOS); im.save(OUT+name,quality=q,method=5); print(name,im.size,os.path.getsize(OUT+name)//1000)
 P=enc(np.clip(np.cbrt(C/6),0,1)); put(P,'city.webp',W,94); put(P,'city-phone.webp',3072,91)
-S=S*np.where(sky[...,None],1,T); m=np.clip(S[...,0],0,2)/2; v=np.where(S[...,0]>1e-5,S[...,1]/np.maximum(S[...,0],1e-5),0); s2=np.dstack([np.sqrt(m),np.sqrt(m*np.clip(v,0,1)),np.zeros_like(m)]); I=enc(s2); put(I,'show.webp',4096,95); put(I,'show-phone.webp',2048,94)
+S=S*np.where(sky[...,None],1,T); lit=(S[...,0]>1e-4).astype('f4'); near=G(S[...,0]*lit,7)/np.maximum(G(lit,7),1e-3); S=S*(lit*np.clip(S[...,0]/np.maximum(near,1e-5),.25,2.2)**.75)[...,None] # let the ledges stand out against the glass behind them
+m=np.clip(S[...,0],0,2)/2; v=np.where(S[...,0]>1e-5,S[...,1]/np.maximum(S[...,0],1e-5),0); s2=np.dstack([np.sqrt(m),np.sqrt(m*np.clip(v,0,1)),np.zeros_like(m)]); I=enc(s2); put(I,'show.webp',W,93); put(I,'show-phone.webp',2048,94)
 hs=np.dstack([m,m*np.clip(v,0,1)]); g=(blur(hs,5*k)*.35+blur(hs,18*k)*.6+blur(hs,55*k)*1.0); gg=np.dstack([np.sqrt(np.clip(g*6,0,1)),np.zeros((H,W))]); gi=enc(gg).resize((512,253),Image.BOX); gi.save(OUT+'glow.webp',lossless=True)
-F=F*T; F=np.where(sky[...,None],0,F); q=np.percentile(F[~sky].max(1),99.6); print('flash scale',q); F=np.clip(F/q,0,1); F=F+blur(F,14*k)*.15; put(enc(np.sqrt(np.clip(F,0,1))),'flash.webp',2048,88)
+lum=C0.mean(2); body=(~sky).astype('f4'); mean=G(np.minimum(lum,.25)*body,9)/np.maximum(G(body,9),1e-3); F=F*(np.clip((np.minimum(lum,.25)+.004)/(mean+.004),.35,1.7)**.8)[...,None]*.85 # the burst shows the same grain, pipes and ledges as the room lights do
+F=F*T; F=np.where(sky[...,None],0,F); q=np.percentile(F[~sky].max(1),99.6); print('flash scale',q); F=np.clip(F/q,0,1); F=F+blur(F,14*k)*.15; put(enc(np.sqrt(np.clip(F,0,1))),'flash.webp',2816,88)
 d=np.where(sky,1,np.clip(np.log(np.clip(dist,40,9000)/40)/math.log(225),0,.98)); 
 for w,nm in((2816,'depth.webp'),(1536,'depth-phone.webp')):
     st=W/w; iy=((np.arange(round(w*H/W))+.5)*st).astype(int).clip(0,H-1); ix=((np.arange(w)+.5)*st).astype(int).clip(0,W-1); a=(d[iy][:,ix]*255).round().astype('uint8'); Image.fromarray(np.dstack([a]*3)).save(OUT+nm,lossless=True,method=5); print(nm,os.path.getsize(OUT+nm)//1000)

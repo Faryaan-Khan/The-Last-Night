@@ -1,21 +1,67 @@
 float fract_(float x){ return x-floor(x); }
 float h1(float a,float b,float c){ return noise("cell",point(a*1.37+.5,b*2.11+.5,c*3.71+.5)); }
+float pn(point p){ float f=noise("perlin",p); return f; }
+float cn(float a){ float f=cellnoise(a); return f; }
+float cn(float a,float b){ float f=cellnoise(a,b); return f; }
+// plan of the Petronas Towers round their axis: 0 in the creases, 1 on the points and lobes
+float bay(point P,float seed){ float cx=seed<900.5?-42:40, cy=seed<900.5?-22:48; float t=atan2(P[1]-cy,P[0]-cx)-.70665; float d=fmod(t+4*M_PI,M_PI/4)-M_PI/8; float e=(abs(d)-.150)/.050; return 1-.92*exp(-e*e); }
 shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50, float tier=0, float mode=0,
   output color Emit=0, output color Base=0, output float Rough=.3, output float Metal=0)
 {
   float pu=uv[0], pv=uv[1];
-  if (kind<-.5) { Base=color(.035,.037,.042); Rough=.3; Emit=0; if(mode>1.5) Base=.2; return; }
+  if (kind<-.5) { // roofs and what stands on them: -1 screed, -2 painted concrete, -3 galvanised metal, -4 dark grille, -5 mall roof slats, -6 panel tank, -7 plastic tank
+    if (mode>.5 && mode<1.5) { Emit=0; Base=0; Rough=1; Metal=0; return; }
+    float gx=P[0], gy=P[1], big=pn(point(gx*.07,gy*.07,seed)), mid=pn(point(gx*.35,gy*.35,seed+4)), fine=pn(point(gx*2.1,gy*2.1,3));
+    float s=cn(seed+.5), up=max(0,N[2]); color c=color(.20,.19,.175);
+    if (kind>-1.5) { // patched screed and roofing felt: sheets with lapped seams, water stains, moss, puddles
+      float a=s*3.1, x=gx*cos(a)+gy*sin(a), y=gy*cos(a)-gx*sin(a); float bw=s>.5?3.2:1.4; float sh=cn(floor(x/bw)+seed,floor(y/9+cn(floor(x/bw))));
+      float seam=1-smoothstep(.0,.09,min(fract_(x/bw),1-fract_(x/bw))*bw); c=mix(color(.21,.20,.185),mix(color(.13,.15,.13),color(.24,.17,.13),step(.8,s)),step(.55,s))*(.68+.5*sh);
+      c*=(.80+.55*big)*(.85+.5*mid)*(.88+.35*fine); c*=1-.45*seam; float wet=smoothstep(.20,.34,big+.35*mid); Rough=mix(.92,.16,wet); c*=1-.55*wet; }
+    else if (kind>-2.5) { c=mix(color(.30,.285,.26),color(.22,.225,.23),step(.6,s))*(.75+.35*mid); c*=1-.35*smoothstep(.1,.5,pn(point(gx*1.7+gy*1.7,P[2]*.25,7)))*(1-up); Rough=.85; }
+    else if (kind>-3.5) { float lv=(1-up)*smoothstep(.25,.45,fract_(P[2]*4.6)); c=color(.42,.42,.41)*(.72+.4*s)*(1-.55*lv)*(.85+.3*mid); Rough=.5; }
+    else if (kind>-4.5) { c=color(.03,.03,.032); Rough=.7; }
+    else if (kind>-5.5) { c=color(.115,.105,.10)*(.7+.6*cn(seed+3))*(.85+.4*mid); float jn=step(.03,fract_((gx+gy)*.13)); c*=.6+.4*jn; Rough=.24; }
+    else if (kind>-6.5) { float px=min(fract_(pu),1-fract_(pu)), py=min(fract_(pv),1-fract_(pv)); c=color(.46,.46,.42)*(.55+.45*smoothstep(.02,.1,min(px,py)))*(.8+.3*mid); Rough=.6; }
+    else { c=mix(color(.05,.16,.34),color(.42,.42,.40),step(.45,s))*(.8+.3*mid); Rough=.45; }
+    if (mode>1.5) { Emit=0; Base=c*1.5; return; }
+    // pools of light from the few lamps left on up there, and the city glow under the clouds
+    float g=0; for (int i=-1;i<2;i++) for (int j=-1;j<2;j++) { float cx=floor(gx/26)+i, cy=floor(gy/26)+j; if (h1(cx,cy,5)<.42) { float ox=(cx+.2+.6*h1(cx,cy,6))*26-gx, oy=(cy+.2+.6*h1(cx,cy,7))*26-gy, d2=ox*ox+oy*oy; vector to=normalize(vector(ox,oy,2.6)); g+=(.25+.75*max(0,dot(normalize(N),to)))/(1+d2*.045)*(.5+h1(cx,cy,8)); } }
+    float gear=kind>-1.5?1:(kind<-4.5&&kind>-5.5?1:1.9); // paint and zinc catch more of it than tar
+    Emit=c*gear*(color(1,.68,.40)*g*1.15+color(.135,.126,.128)*(.35+.80*up)); Base=c; return; }
   color warm=color(1,.62,.30), neutral=color(1,.86,.66), cool=color(.78,.90,1);
+  if (kind>11.5) { // skylights of the mall: white frames over a dim hall
+    if (mode>.5 && mode<1.5) { Emit=0; Base=0; Rough=1; Metal=0; return; } if (mode>1.5) { Emit=0; Base=.12; return; }
+    float fx=min(fract_(pu),1-fract_(pu)), fy=min(fract_(pv),1-fract_(pv)); float w=seed<1.5?.045:.10, main=seed<1.5?1-smoothstep(.0,.05,fx)*smoothstep(0,.06,fy):1-smoothstep(0,w,min(fx,fy));
+    float thin=seed<1.5?1-smoothstep(.0,.05,min(fract_(pu*3),1-fract_(pu*3))):0; color hall=seed>1.5?color(1,.90,.55)*(.20+.10*cn(floor(pu),floor(pv))):color(.05,.075,.07);
+    Emit=hall*(.7+.6*pn(P*.2))+color(.80,1,.90)*(main*.26+thin*.035); Base=color(.04,.05,.05); Rough=.1; Metal=.2; return; }
+  if (kind>10.5) { // the mall's park front: pale panels, long slit windows, shops below, a lit cornice
+    if (mode>.5 && mode<1.5) { Emit=0; Base=0; Rough=1; Metal=0; return; }
+    float px=min(fract_(pu/2.4),1-fract_(pu/2.4))*2.4, py=min(fract_(pv/1.5),1-fract_(pv/1.5))*1.5, jt=smoothstep(0,.07,px)*smoothstep(0,.07,py); color pane=color(.40,.36,.31)*(.62+.38*jt)*(.86+.28*cn(floor(pu/2.4),floor(pv/1.5)));
+    float cor=smoothstep(23.6,23.9,pv)*(1-smoothstep(29.0,29.3,pv)), lip=smoothstep(22.6,22.8,pv)*(1-smoothstep(23.5,23.7,pv)), slit=(smoothstep(19.4,19.6,pv)*(1-smoothstep(21.2,21.4,pv)))*step(.12,fract_(pu/9)), small=smoothstep(12.8,13,pv)*(1-smoothstep(14.8,15,pv))*step(.55,fract_(pu/7.5)), shop=1-smoothstep(8.2,8.5,pv);
+    if (mode>1.5) { Emit=0; Base=pane; return; }
+    float t=pn(point(pu*.012,2,2))*.5+.5; color gold=mix(color(1,.60,.09),color(1,.20,.05),smoothstep(.45,.75,t)); float rib=.55+.45*smoothstep(.06,.2,min(fract_(pu/1.2),1-fract_(pu/1.2)));
+    float wash=.10+.42*exp(-pv/7)+.30*exp(-abs(pv-23)/2.5);
+    Emit=pane*color(1,.80,.60)*wash*(1-cor)*(1-slit*.85)*(1-small*.85); Emit+=gold*cor*rib*(.42+.65*exp(-(pv-23.6)/1.6)); Emit+=color(1,.95,.85)*lip*.30;
+    Emit+=color(1,.86,.62)*(slit*(.07+.30*step(.62,h1(floor(pu/3),1,4)))+small*(.05+.35*step(.5,h1(floor(pu/7.5),2,4)))); 
+    Emit+=shop*color(1,.78,.48)*(.08+1.15*pow(h1(floor(pu/4.5),floor(pv/4.1),6),2))*smoothstep(.05,.12,fract_(pu/4.5))*smoothstep(.10,.16,fract_(pv/4.1)); Base=pane*.6; Rough=.55; return; }
   if (kind>9.5) { // KL Tower: tier 1 ribbed shaft, 2 lattice head, 3 glazed decks, 4 mast
     float a=pu/(2*M_PI), face=abs(dot(normalize(N),normalize(I))), m=0;
-    if (tier<1.5) m=(.25+.75*pow(abs(cos(pu*8)),.8))*(.42+.75*exp(-(pv-55)/45)+.95*exp(-max(0,320-pv)/42));
-    else if (tier<2.5) { float g=a*30, q=pv/4.6; float d1=abs(fract_(g+q)-.5), d2=abs(fract_(g-q)-.5); float line=max(1-smoothstep(.05,.13,d1),1-smoothstep(.05,.13,d2)); float knot=(1-smoothstep(.10,.24,d1+d2)); m=.20+1.0*line+1.7*knot; }
+    if (tier<1.5) m=(.16+.95*pow(abs(cos(pu*8)),1.3))*(.86+.2*noise("perlin",point(pu*9,pv*.5,2)))*(1-.35*smoothstep(8.4,9,fmod(pv,9)))*(.42+.75*exp(-(pv-55)/45)+.95*exp(-max(0,320-pv)/42));
+    else if (tier>4.5) { m=tier<5.5?.10:(tier<6.5?1.35:.30); m*=.35+.75*face; }
+    else if (tier<2.5) { float g=a*30, q=pv/4.6; float d1=abs(fract_(g+q)-.5), d2=abs(fract_(g-q)-.5); float line=max(1-smoothstep(.05,.13,d1),1-smoothstep(.05,.13,d2)); float knot=(1-smoothstep(.10,.24,d1+d2)); // each diamond is a raised facet, lit from below, with the frame throwing a shadow over it
+      float lx=fract_(g+q)-.5, ly=fract_(g-q)-.5, tilt=(lx-ly), side=(lx+ly); float facet=.30+.34*smoothstep(-.8,.7,-tilt)+.12*side; float under=smoothstep(.13,.20,min(d1,d2))*(1-smoothstep(.20,.30,min(d1,d2)))*step(0,tilt); m=facet*(1-.6*under)*(1-line)+1.15*line+1.7*knot; }
     else if (tier<3.5) m=.10+.55*step(.16,fract_(a*72));
     else m=.55+.75*step(.5,fract_(pv/7.0));
-    m*=.35+.75*face;
+    if (tier<4.5) m*=.35+.75*face;
     if (mode>1.5) { Emit=0; Base=.45; return; } if (mode>.5) { Emit=color(m,m*clamp(pv/690,0,1),0); Base=0; return; }
     Emit=tier>2.5&&tier<3.5?warm*.5*step(.16,fract_(a*72))*step(.35,h1(floor(a*24),pv,3)):color(.95,.97,1)*m*.012; Base=.55; Rough=.6; return;
   }
+  if (kind>9.1) { // Petronas: undersides, noses and tops of the steel sunscreens
+    float vz=pv-tier, face=abs(dot(normalize(N),normalize(I))); vector n=normalize(N); float along=noise("perlin",point(pu*.5,floor(pv/4),seed)); float jt=smoothstep(.0,.05,min(fract_(pu/1.35),1-fract_(pu/1.35)));
+    float wash=.24+1.35*exp(-vz/16)+.30*exp(-max(0,height-pv)/5), part=kind<9.25?0:(kind<9.35?1:2); vector hv=normalize(vector(I[0],I[1],0)), hn=normalize(vector(n[0],n[1],0)); float hf=max(0,-dot(hn,hv));
+    float m=part<.5?.50:(part<1.5?(.45+1.9*pow(hf,2.2))*(.8+.35*along)*(.72+.28*jt):.16+.10*hf); float cr=seed<905?bay(P,seed):1; m*=wash*(.22+.95*cr);
+    if (mode>1.5) { Emit=0; Base=part<.5?.12:.62; Rough=.3; Metal=.5; return; } if (mode>.5) { Emit=color(m,m*clamp(pv/452,0,1),0); Base=0; Rough=1; Metal=0; return; }
+    Emit=color(.80,.90,1)*m*.014; Base=color(.55,.57,.60); Rough=.3; Metal=.8; return; }
   if (kind>8.5) { // Petronas: steel bullnose bands washed by floodlights, white strip windows
     float fh=4.0, f=floor(pv/fh), y=pv/fh-f; float b=floor(pu/1.35), x=pu/1.35-b;
     float win=smoothstep(.02,.06,y)*(1-smoothstep(.50,.54,y))*smoothstep(.0,.1,x)*(1-smoothstep(.9,1,x));
@@ -24,7 +70,7 @@ shader facade(point uv=point(0,0,0), float seed=0, float kind=0, float height=50
     float wash=(.16+1.5*exp(-vz/16)+.30*exp(-max(0,height-pv)/5))*(.25+.95*pow(face,1.6));
     color steel=color(.80,.90,1)*(.34+.5*pow(abs(sin(M_PI*clamp((y-.52)/.48,0,1))),.7))*wash;
     if (mode>1.5) { Emit=0; Base=mix(color(.5),color(.06),win); Rough=.35; Metal=.4; return; }
-    if (mode>.5) { float rail=smoothstep(.56,.62,y)*(1-smoothstep(.66,.72,y))+.7*smoothstep(.80,.85,y)*(1-smoothstep(.90,.96,y)); float pier=.72+.5*(1-smoothstep(.0,.16,min(x,1-x))); float m=(luminance(steel)*.50+rail*wash*.30)*(1-win)+.12*win*wash*pier; Emit=color(m,m*clamp(pv/452,0,1),0); Base=0; Rough=1; Metal=0; return; }
+    if (mode>.5) { float rail=smoothstep(.56,.62,y)*(1-smoothstep(.66,.72,y))+.7*smoothstep(.80,.85,y)*(1-smoothstep(.90,.96,y)); float pier=.72+.5*(1-smoothstep(.0,.16,min(x,1-x))); float sh=smoothstep(.0,.10,y)*(1-.75*smoothstep(.30,.50,y)); float m=(luminance(steel)*.16+.02*rail)*(1-win)+.15*win*wash*pier*(.35+.75*sh)*(.7+.6*h1(b,f,seed+31)); m*=seed<905?.25+.9*bay(P,seed):1; Emit=color(m,m*clamp(pv/452,0,1),0); Base=0; Rough=1; Metal=0; return; }
     Emit=mix(steel*.012, mix(warm,neutral,h1(b,f,seed+3))*(h1(floor((b+7*h1(f,2,seed))/7),f,seed+5)<.17?.10+.13*h1(b,f,seed+6):.012)*zone*(.35+.65*face), win);
     Base=color(.5,.52,.55); Rough=.28; Metal=.85; return;
   }
