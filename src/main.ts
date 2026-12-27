@@ -22,7 +22,7 @@ R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorS
 
 // Quality steps: the page starts high and settles on the best one the machine holds at full speed.
 const LEVELS = phone ? [[1.5, 1536], [1.25, 1280], [1, 1024], [.8, 768]] : [[1.75, 3072], [1.4, 2816], [1.1, 2304], [.9, 1792], [.7, 1280]];
-let level = phone ? 1 : 1;
+let level = 1, ceiling = 0, smooth = 0, rose = false;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0); const cam = new THREE.PerspectiveCamera(40, 1, .05, 60);
 
 const depth = { value: null as THREE.Texture | null };
@@ -32,7 +32,7 @@ const city = new City(shells, depth);
 
 // ---------- the room ----------
 const SIDE_PITCH = 2.6175;
-const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus: { value: 0 }, uGain: { value: 1 }, uWarm: { value: 1 }, uF: view };
+const glassU = { tCity: { value: city.target.texture }, uT: { value: 0 }, uFocus: { value: 0 }, uPeak: { value: 24 }, uGain: { value: 1 }, uWarm: { value: 1 }, uF: view };
 // the room as each glass wall sees it, drawn small from the mirrored camera
 const half = () => new THREE.WebGLRenderTarget(256, 256, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
 const inGlass = [half(), half()].map(target => ({ target, m: { value: new THREE.Matrix4() } })), manU = { tMan: { value: null as THREE.Texture | null }, uMan: { value: new THREE.Vector4(0, 1.35, 1, 1) }, uYaw: { value: 0 }, uIn: { value: new THREE.Vector3() } };
@@ -55,7 +55,7 @@ GLOWS.blackmetal = `if(vWp.z<.13||vWp.x<-7.86){
   vec2 br=post?vec2((f?vWp.x+vWp.z:vWp.z+vWp.x),vWp.y):vec2(vWp.y+(f?vWp.z:vWp.x),f?vWp.x:vWp.z);
   float fine=1.-smoothstep(.0012,.004,px),g=mix(.5,vn(vec2(br.x*1500.,br.y*9.)),fine)*.6+vn(vec2(br.x*330.,br.y*2.3))*.4,wear=vn(br.yx*vec2(3.,40.))*.6+vn(br.yx*vec2(11.,90.))*.4;
   vec3 n=normalize(n0+(face?cross_*sign(c)*smoothstep(.62,1.,abs(c))*.95:vec3(0.))+cross_*(g-.5)*.10);vec3 r=reflect(I,n);
-  float out_=smoothstep(-.10,.25,f?-r.z:-r.x);vec2 q=vec2(atan(r.x,-r.z),asin(clamp(r.y,-1.,1.))),uv=clamp((q-uF.xz)/(uF.yw-uF.xz),.01,.99);vec3 town=min(textureLod(tCity,uv,4.).rgb*.6+textureLod(tCity,uv,6.).rgb*.7,vec3(5.));
+  float out_=smoothstep(-.10,.25,f?-r.z:-r.x);vec2 q=vec2(atan(r.x,-r.z),asin(clamp(r.y,-1.,1.))),at=(q-uF.xz)/(uF.yw-uF.xz),uv=clamp(at,.01,.99);float past=7.*smoothstep(.12,.0,min(min(at.x,1.-at.x),min(at.y,1.-at.y)));vec3 town=min(textureLod(tCity,uv,4.+past).rgb*.6+textureLod(tCity,uv,6.+past).rgb*.7,vec3(5.))*(1.-.08*past); // towards the edge of the drawn stretch the mirror fades to its average light, never a streak
   float fr=.34+.66*pow(1.-clamp(-dot(I,n),0.,1.),5.);vec3 metal=vec3(.60,.57,.54)*(.62+.55*g)*(.85+.30*wear);
   vec3 lampD=normalize(vec3(6.6,1.62,1.7)-vWp);float ll=length(vec3(6.6,1.62,1.7)-vWp);vec3 inside=(uIn+.05)*.13*(1.+1.2*smoothstep(1.2,0.,vWp.y))+vec3(1.,.60,.30)*(.9*pow(max(0.,dot(r,lampD)),14.)+.10*max(0.,dot(n,lampD)))/(1.+ll*ll*.10);
   vec3 body=metal*fr*mix(inside,town,out_);float seam=face&&post?smoothstep(.10+px*14.,.03,abs(c))*clamp(.004/max(px,.0005),0.,1.):0.;totalEmissiveRadiance=(totalEmissiveRadiance*.6*(.7+.6*g)+body)*(1.-.75*seam);}`.replaceAll('PITCH', SIDE_PITCH.toFixed(4));
@@ -157,7 +157,7 @@ function draw(s: number, t: number, dt: number) {
   F.uDim.value = mix(1, .30, tick) * (1 + .35 * party); F.uName.value = after; F.uParty.value = party; F.uBeat.value = beat;
   dr.uM.value.set(ss(.13, .22, s), ss(.27, .345, s), ss(MIDNIGHT + .002, MIDNIGHT + .055, s), 0); dr.uGo.value = ss(.11, .15, s) * (1 - ss(.70, .76, s)); dr.uPx.value = 1 / city.target.width;
   city.plate.uT.value = t; city.plate.uParty.value = party; city.plate.uShow.value = mix(mix(.8, 1.1, party), phone ? .25 : .55, tick);
-  glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = mix(entered ? 0 : .0040, phone ? .0020 : .0021, ss(.29, .42, s)) ;
+  glassU.uT.value = t * (calm ? .15 : 1); const pic = ss(.79, .88, s); glassU.uGain.value = mix(1, .6, pic); glassU.uFocus.value = entered ? 0 : .0040; glassU.uPeak.value = mix(24, 3.6, ss(.29, .42, s)); // the city stays in focus from first step to last; the brightest sparks are held back at the window so their glow does not wash it out
   sky.copy(shells.light[0]).addScaledVector(shells.light[1], .3).addScaledVector(shells.light[2], .12);
   bake.uKB.value = pic; bake.uKA.value = mix(4.6, 1.5, pic); bake.uSky.value.copy(sky).multiplyScalar(.062); paintU.value = mix(.05, 1, pic);
   stillK.value = mix(.65, 1.9, pic); still3?.face(cam.position); hero.face(cam.position); hero.u.uAmb.value.set(.032, .037, .048).addScaledVector(sky, .010); hero.u.uLeft.value.set(.34, .20, .44).addScaledVector(sky, .30); hero.u.uRight.value.set(.62, .20, .12).addScaledVector(sky, .38);
@@ -195,7 +195,11 @@ function frame(ms: number) {
     if (d !== drawn) thread.setAttribute('d', drawn = d);
   }
   // step down when frames keep arriving late; ignore single hiccups and tab switches
-  if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) { if (bad > 22 && level < LEVELS.length - 1) { level++; size(); } seen = bad = 0; } }
+  if (raw < .25) { seen++; if (raw > .0215) bad++; if (seen >= 50) {
+    // a slow start must not leave the picture soft for good: after six smooth seconds it tries one step sharper, and never again a step that proved too heavy
+    if (bad > 22) { if (rose) ceiling = level + 1; smooth = 0; rose = false; if (level < LEVELS.length - 1) { level++; size(); } }
+    else if (bad < 3) { if (++smooth >= 7) { rose = level > ceiling; if (rose) { level--; size(); } smooth = 0; } } else smooth = 0;
+    seen = bad = 0; } }
   requestAnimationFrame(frame);
 }
 addEventListener('pointermove', e => { ptr.tx = (e.clientX / innerWidth - .5) * 2; ptr.ty = (e.clientY / innerHeight - .5) * 2; }, { passive: true }); addEventListener('resize', () => { size(); track = Math.max(1, maxS()); });

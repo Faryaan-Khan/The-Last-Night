@@ -113,9 +113,11 @@ export class City {
   /** Draw only the stretch of horizon the camera can see, plus room for the drops to bend it. */
   render(R: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, dir: THREE.Vector3, all = false) {
     if (all) view.value.copy(FULL); else {
-      const yaw = Math.atan2(dir.x, -dir.z), half = Math.atan(Math.tan(cam.fov * D2R / 2) * cam.aspect) + 15 * D2R, F = FULL;
-      let a = yaw - half, b = yaw + half; if (a < F.x) { b = Math.min(F.y, Math.max(b, F.x + half * 1.4)); a = F.x; } if (b > F.y) { a = Math.max(F.x, Math.min(a, F.y - half * 1.4)); b = F.y; }
-      view.value.set(a, b, F.z, F.w);
+      // square picture dots, so lights stay round, and no rows spent on sky nobody sees; the polished floor needs the same height upwards as the eye looks down
+      const F = FULL, ratio = this.target.height / this.target.width, room = (phone ? 7 : 11) * D2R, yaw = Math.atan2(dir.x, -dir.z), pitch = Math.asin(clamp(dir.y, -1, 1)), tall = cam.fov * D2R / 2;
+      const top = tall + Math.abs(pitch) + room, low = tall - pitch + room, wide = Math.max(2 * (Math.atan(Math.tan(tall) * cam.aspect) + room), (top + low) / ratio), high = Math.min(F.w - F.z, wide * ratio), half = wide / 2;
+      let a = yaw - half, b = yaw + half; if (a < F.x) { b = Math.min(F.y, F.x + wide); a = F.x; } if (b > F.y) { a = Math.max(F.x, F.y - wide); b = F.y; }
+      const c = clamp((top - low) / 2 - high / 2, F.z, F.w - high); view.value.set(a, b, c, c + high);
     }
     this.shells.light.forEach((v, i) => this.plate.uL.value[i].copy(v)); this.plate.uSmoke.value.fromArray(this.shells.smoke);
     R.setRenderTarget(this.target); R.render(this.scene, this.cam); R.setRenderTarget(null);

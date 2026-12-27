@@ -2,7 +2,7 @@ import { HASH } from './shared';
 /** The window: glass with the room in it, and drops left outside. Works in metres on the pane; each one is a small lens showing the city upside down. */
 export const glassVert = `varying vec3 vW,vTan;varying vec2 vP;uniform vec2 uSize;void main(){vP=uv*uSize;vTan=normalize(mat3(modelMatrix)*vec3(1.,0.,0.));vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}`;
 export const glassFrag = (taps: number) => `precision highp float;varying vec3 vW,vTan;varying vec2 vP;
-uniform sampler2D tCity,tRoom,tMan;uniform float uT,uFocus,uGain,uWarm,uYaw,uPitch,uStart;uniform vec4 uF,uMan;uniform vec3 uIn;uniform mat4 uRoom;${HASH}
+uniform sampler2D tCity,tRoom,tMan;uniform float uT,uFocus,uPeak,uGain,uWarm,uYaw,uPitch,uStart;uniform vec4 uF,uMan;uniform vec3 uIn;uniform mat4 uRoom;${HASH}
 float man(vec2 h,float lod){vec2 q=vec2(h.x/uMan.w+.5,h.y/uMan.z);if(q.y<0.||q.y>1.)return 0.;return textureLod(tMan,q,lod).a*step(0.,q.x)*step(q.x,1.);}
 /* The room behind us, seen in the pane. Two sheets of glass give two images a finger apart, no sheet is perfectly flat,
    and each one hangs at its own slight angle, so the picture steps a little from pane to pane. */
@@ -16,7 +16,7 @@ vec3 mirror(vec3 w,vec3 dir,vec3 n,vec2 q,float id){
       vec3 cloth=textureLod(tMan,vec2(h.x/uMan.w+.5,h.y/uMan.z),3.5).rgb/max(b,.05);float folds=dot(cloth,vec3(.33)),round_=smoothstep(.25,1.,man(h,6.));
       r=mix(r,(uIn+vec3(.02,.022,.028))*(.03+.17*min(folds,.4))*(.45+.75*round_)*(.35+.65*smoothstep(.1,1.5,h.y)),b);}}
   return r;}
-vec3 city(vec3 d,float lod){d=normalize(d);vec2 q=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));vec2 uv=(q-uF.xz)/(uF.yw-uF.xz);return min(textureLod(tCity,clamp(uv,.003,.997),lod).rgb,vec3(24.));}
+vec3 city(vec3 d,float lod){d=normalize(d);vec2 q=vec2(atan(d.x,-d.z),asin(clamp(d.y,-1.,1.)));vec2 uv=(q-uF.xz)/(uF.yw-uF.xz),in_=clamp(uv,.003,.997);return min(textureLod(tCity,in_,max(lod,min(8.,length(uv-in_)*60.))).rgb,vec3(24.));}
 // one layer of resting drops. returns lens offset (xy), cover (z), rim (w)
 vec4 beads(vec2 p,float cell,float big,float keep,float soft){
   vec2 g=p/cell,id=floor(g),f=fract(g);vec4 o=vec4(0.);
@@ -36,7 +36,7 @@ vec4 runner(vec2 p,float soft,out float path){
 void main(){
   vec3 dir=normalize(vW-cameraPosition);vec2 p=vP+vTan.z*3.7;float dist=length(vW-cameraPosition);vec3 up=vec3(0.,1.,0.);
   // out-of-focus lights: a lens disc, not a smear
-  vec3 col;if(uFocus<.0004)col=city(dir,0.);else{col=vec3(0.);float sum=0.;float rot=h1(gl_FragCoord.xy)*6.283;
+  vec3 col;if(uFocus<.0004)col=min(city(dir,0.),vec3(uPeak));else{col=vec3(0.);float sum=0.;float rot=h1(gl_FragCoord.xy)*6.283;
     for(int i=0;i<${taps};i++){float k=(float(i)+.5)/${taps}.;float a=float(i)*2.39996+rot;vec3 s=city(dir+(vTan*cos(a)+up*sin(a))*sqrt(k)*uFocus,1.);float w=1.+min(6.,max(s.r,max(s.g,s.b))*2.);col+=s*w;sum+=w;}col/=sum;}
   float px=dist*.0009;float soft=mix(.0016,px,smoothstep(.0,.0025,uFocus))*(.35+dist*.18);float near=1.-smoothstep(2.4,5.2,dist);
   if(near>0.){

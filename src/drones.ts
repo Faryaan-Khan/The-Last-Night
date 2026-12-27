@@ -17,7 +17,7 @@ export class Drones {
         float a=step2(uM.x),b=step2(uM.y),d=step2(uM.z);vec3 p=mix(position,pB,a);p=mix(p,pC,b);p=mix(p,pD,d);
         float mid=a*(1.-a)+b*(1.-b)+d*(1.-d);p+=(rnd-.5)*vec3(26.,18.,40.)*mid*4.;p+=vec3(sin(uT*.7+rnd.x*40.),sin(uT*.9+rnd.y*40.),0.)*.35;
         c=mix(mix(mix(vec3(1.,.25,.12)*.5,cB,a),cC,b),cD,d);float dark=max(c.r,max(c.g,c.b));c*=(.85+.3*sin(uT*2.+rnd.z*30.))*(1.-mid*1.6)*uGo;
-        vec2 q=lonlat(p);float L=length(p),px=(uF.y-uF.x)*uPx;float z=max(1.05/L/px,1.7);c*=min(1.,1.05/L/px/.9);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),L);gl_Position=dark<.01?vec4(2.,2.,2.,1.):onView(q,uF);gl_PointSize=z*2.2;}`,
+        vec2 q=lonlat(p);float L=length(p),px=(uF.y-uF.x)*uPx;float z=max(${phone ? 1.3 : 1.45}/L/px,1.8);c*=${phone ? ".78" : ".80"}*min(1.,1.3/L/px);vD=vec3((q-uAll.xz)/(uAll.yw-uAll.xz),L);gl_Position=dark<.01?vec4(2.,2.,2.,1.):onView(q,uF);gl_PointSize=z*2.2;}`,
       fragmentShader: `uniform sampler2D tDepth;varying vec3 c,vD;${DEPTH}void main(){if(metres(texture2D(tDepth,vD.xy).r)<vD.z)discard;float r=length(gl_PointCoord-.5)*2.;float g=smoothstep(.50,.15,r)+.16*exp(-r*r*5.)*step(r,1.);gl_FragColor=vec4(c*g*2.6,1.);}` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 6;
   }
