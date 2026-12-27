@@ -34,17 +34,18 @@ export class Drones {
     const lines = (t: string[], cols: string[]) => (x: CanvasRenderingContext2D, w: number, h: number) => t.forEach((s, i) => { const H = h / t.length; face(H * .98, x); const k = Math.min(1, w * .97 / x.measureText(s).width); face(H * .98 * k, x); const g = x.createLinearGradient(0, H * i, 0, H * (i + 1)); g.addColorStop(0, cols[0]); g.addColorStop(1, cols[1]); x.fillStyle = g; x.fillText(s, w / 2, H * (i + .55)); });
     const flower = (x: CanvasRenderingContext2D, w: number, h: number) => { x.translate(w * .5, h * .48); for (let i = 0; i < 5; i++) { x.save(); x.rotate(i * Math.PI * .4); const g = x.createLinearGradient(0, 0, 0, -h * .46); g.addColorStop(0, '#ff1030'); g.addColorStop(1, '#ff6a78'); x.fillStyle = g; x.beginPath(); x.moveTo(0, -h * .05); x.bezierCurveTo(-h * .30, -h * .20, -h * .20, -h * .50, 0, -h * .43); x.bezierCurveTo(h * .20, -h * .50, h * .25, -h * .20, 0, -h * .05); x.fill(); x.globalCompositeOperation = 'destination-out'; x.lineWidth = h * .022; x.strokeStyle = '#000'; x.stroke(); x.restore(); }
       x.strokeStyle = '#ffd060'; x.lineWidth = h * .035; x.lineCap = 'round'; x.beginPath(); x.moveTo(0, 0); x.quadraticCurveTo(h * .10, -h * .10, h * .27, -h * .17); x.stroke(); x.fillStyle = '#ffd060'; for (let i = 0; i < 5; i++) { x.beginPath(); x.arc(h * (.19 + .035 * i), -h * (.19 + (i % 2) * .05 - .01 * i), h * .016, 0, 7); x.fill(); } };
-    const S: Spot = phone ? { lon: -3.2, lat: 15.5, far: 480, wide: 150 } : { lon: -16.5, lat: 16.5, far: 620, wide: 235 };
+    // on a phone the towers fill the middle, so the flower and the name take the open sky to their left
+    const S: Spot[] = phone ? [{ lon: -13.5, lat: 17, far: 480, wide: 130 }, { lon: -3.2, lat: 15.5, far: 480, wide: 150 }, { lon: -14.2, lat: 15.6, far: 480, wide: 124 }] : Array(3).fill({ lon: -16.5, lat: 16.5, far: 620, wide: 235 });
     const forms: [string, number[][], number][] = [
       ['B', this.fill(flower, 520, 520), 520 / 520 * .5],
       ['C', this.fill(phone ? lines(['HAPPY', 'NEW', 'YEAR'], ['#fff3da', '#ffc25a']) : lines(['HAPPY', 'NEW YEAR'], ['#fff3da', '#ffc25a']), 900, phone ? 760 : 460), 1],
       ['D', this.fill(lines(['FARYAAN', 'KHAN'], ['#ffffff', '#ffd68a']), 900, 460), 1.04]];
-    const lon = S.lon * D2R, at = [Math.sin(lon) * Math.cos(S.lat * D2R) * S.far, Math.sin(S.lat * D2R) * S.far, -Math.cos(lon) * Math.cos(S.lat * D2R) * S.far], rt = [Math.cos(lon), Math.sin(lon)];
-    const put = (a: THREE.BufferAttribute, i: number, x: number, y: number) => a.setXYZ(i, at[0] + rt[0] * x, at[1] + y, at[2] + rt[1] * x), A = (k: string) => this.g.getAttribute(k) as THREE.BufferAttribute;
-    for (let i = 0; i < N; i++) put(A('position'), i, (this.rnd() - .5) * 190, -150 - at[1] + this.rnd() * 20);
+    const site = (o: Spot) => { const l = o.lon * D2R, c = Math.cos(o.lat * D2R) * o.far; return [Math.sin(l) * c, Math.sin(o.lat * D2R) * o.far, -Math.cos(l) * c, Math.cos(l), Math.sin(l)]; };
+    const put = (a: THREE.BufferAttribute, i: number, x: number, y: number, q: number[]) => a.setXYZ(i, q[0] + q[3] * x, q[1] + y, q[2] + q[4] * x), A = (k: string) => this.g.getAttribute(k) as THREE.BufferAttribute, start = site(S[0]);
+    for (let i = 0; i < N; i++) put(A('position'), i, (this.rnd() - .5) * 190, -150 - start[1] + this.rnd() * 20, start);
     forms.forEach(([k, pts, z], f) => {
-      const w = S.wide * z, h = w * [1, phone ? 760 / 900 : 460 / 900, 460 / 900][f]; for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
-      for (let i = 0; i < N; i++) { const p = pts[i]; if (p) { put(A('p' + k), i, p[0] * w, p[1] * h); A('c' + k).setXYZ(i, p[2] ** 2.2, p[3] ** 2.2, p[4] ** 2.2); } else { put(A('p' + k), i, (this.rnd() - .5) * w, -h * .5 - 20); A('c' + k).setXYZ(i, 0, 0, 0); } }
+      const q = site(S[f]), w = S[f].wide * z, h = w * [1, phone ? 760 / 900 : 460 / 900, 460 / 900][f]; for (let i = pts.length - 1; i > 0; i--) { const j = Math.floor(this.rnd() * (i + 1)); [pts[i], pts[j]] = [pts[j], pts[i]]; }
+      for (let i = 0; i < N; i++) { const p = pts[i]; if (p) { put(A('p' + k), i, p[0] * w, p[1] * h, q); A('c' + k).setXYZ(i, p[2] ** 2.2, p[3] ** 2.2, p[4] ** 2.2); } else { put(A('p' + k), i, (this.rnd() - .5) * w, -h * .5 - 20, q); A('c' + k).setXYZ(i, 0, 0, 0); } }
     });
     for (const k of ['position', 'pB', 'pC', 'pD', 'cB', 'cC', 'cD']) A(k).needsUpdate = true;
   }
