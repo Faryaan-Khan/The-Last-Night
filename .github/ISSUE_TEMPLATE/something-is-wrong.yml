@@ -1,0 +1,28 @@
+name: Something looks or sounds wrong
+description: A blur, a stall, a missing sound, a thing that overlaps
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What did you see or hear?
+      description: A screenshot or a short recording helps most.
+    validations: {required: true}
+  - type: input
+    id: where
+    attributes:
+      label: Where in the film?
+      placeholder: "Just after midnight, or: when the vault opens"
+    validations: {required: true}
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      placeholder: "Windows laptop, Chrome 150"
+    validations: {required: true}
+  - type: checkboxes
+    id: again
+    attributes:
+      label: Does it happen again?
+      options:
+        - label: Yes, also after reloading the page
