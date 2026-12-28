@@ -16,6 +16,10 @@ They are listed in [src/keepsakes.json](src/keepsakes.json). Put a picture of a 
 
 How fast the film may go at each moment is one table in [src/pace.ts](src/pace.ts). The parts in the menu are the lines of `#parts` in [index.html](index.html): a name, and in `data-at` the place in the film where it starts.
 
+## Subtitles
+
+Each subtitle is a `.line` in [index.html](index.html): `data-in` and `data-out` are its place in the film, `data-light` (`sea` or `lamp`, city gold without it) is the light its letters take. [src/subtitles.ts](src/subtitles.ts) writes them in.
+
 ## How it is made
 
 | Part | Made with |

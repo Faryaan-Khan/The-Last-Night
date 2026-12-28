@@ -9,6 +9,7 @@ import { Hero } from './hero';
 import { glassFrag, glassVert } from './rain';
 import { PIANO, Piano, SHADE } from './piano';
 import { Still, clear } from './still';
+import { Subtitles } from './subtitles';
 import { preload } from './score';
 import { Menu } from './menu';
 import { pace, quietHere } from './pace';
@@ -141,7 +142,7 @@ function shot(s: number, t: number) {
   const br = calm ? 0 : 1; cam.position.set(p[0] + Math.sin(t * .31) * .012 * br + ptr.x * .10, p[1] + Math.sin(t * .43 + 1) * .009 * br - ptr.y * .04, p[2]); look.set(l[0] + ptr.x * .9, l[1] - ptr.y * .45, l[2]); cam.fov = f; cam.lookAt(look); cam.updateProjectionMatrix(); cam.getWorldDirection(dir);
 }
 
-const lines = [...document.querySelectorAll<HTMLElement>('.line')].map(e => ({ e, a: +e.dataset.in!, b: +e.dataset.out!, on: false })), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
+const subtitles = new Subtitles(), Q = new THREE.Matrix4(), sky = new THREE.Vector3();
 let score: Score2 | undefined, entered = false, intro = 0; const MIDNIGHT = .455, paintU = { value: .1 };
 let still3: Still | undefined; const stillK = { value: 0 }, OLD = [new THREE.Box3(new THREE.Vector3(7.3, .60, 3.1), new THREE.Vector3(7.95, 1.1, 6.3)), new THREE.Box3(new THREE.Vector3(3.6, .49, 3.7), new THREE.Vector3(3.8, .65, 3.9))];
 const thread = $('#mute path'); let drawn = '';
@@ -189,7 +190,7 @@ function draw(f: number, t: number, dt: number) {
   clock = t; const s = Math.min(f, 1);
   if (f > 1 && two?.ready) { two.frame(f - 1, t, dt); was = s; }
   else { two?.leave(); shot(s, t); town(s, t, dt); indoors(s, t); outside(cam, dir); mirrorWalls(); mirrorFloor(); develop(t, 1); }
-  captions(f);
+  subtitles.show(f, entered);
 }
 /** Run something with no firework in the sky and none of its light in the room: what is mirrored once must not freeze a burst. */
 function quiet(run: () => void) {
@@ -199,11 +200,8 @@ function quiet(run: () => void) {
 function develop(t: number, k: number) {
   finish.uT.value = calm ? .3 : t; finish.uFade.value = intro * k * veil; comp.render();
 }
-function captions(s: number) {
-  for (const l of lines) { const o = entered ? ss(l.a, l.a + .025, s) * (1 - ss(l.b - .025, l.b, s)) : 0; if (o > .003 || l.on) { l.e.style.opacity = o.toFixed(3); l.on = o > .003; l.e.style.visibility = l.on ? 'visible' : 'hidden'; } }
-}
 function size() {
-  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
+  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp; subtitles.size(clamp((h - w / 2.2) / 2, 0, innerHeight * .11));
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); for (const g of inGlass) g.target.setSize(Math.round(w * pr * m * .8), Math.round(h * pr * m * .8)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
 // However hard someone scrolls, the film keeps its own time (src/pace.ts); a gentle hand goes as slowly as it likes.
