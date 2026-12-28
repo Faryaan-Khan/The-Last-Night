@@ -13,6 +13,7 @@ import { Subtitles } from './subtitles';
 import { preload } from './score';
 import { Menu } from './menu';
 import { pace, quietHere } from './pace';
+import { Quality } from './quality';
 import { give } from './two/pictures';
 import { Score2 } from './two/score2';
 import { AT as BEAT, LENGTH, Scene2 } from './two/scene2';
@@ -29,8 +30,8 @@ catch { $('#load').textContent = 'This browser cannot draw 3D. Please open the p
 R.toneMapping = THREE.NoToneMapping; R.outputColorSpace = THREE.LinearSRGBColorSpace;
 
 // Quality steps: the page starts high and settles on the best one the machine holds at full speed.
-const LEVELS = phone ? [[1.5, 1536], [1.25, 1280], [1, 1024], [.8, 768]] : [[1.75, 3072], [1.4, 2816], [1.1, 2304], [.9, 1792], [.7, 1280]];
-let level = 1, ceiling = 0, smooth = 0, rose = false, spent = 0;
+const LEVELS = phone ? [[1.5, 1536], [1.25, 1280], [1, 1024], [.8, 768]] : [[1.75, 3072], [1.4, 2816], [1.1, 2304], [1, 2048], [.8, 1536]];
+const quality = new Quality(LEVELS.length - 1, [.6, 1, 1.72, 2.5, 3.07]); if (still && location.search.includes('level=')) quality.level = +new URLSearchParams(location.search).get('level')!;
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0); const cam = new THREE.PerspectiveCamera(40, 1, .05, 60);
 
 const depth = { value: null as THREE.Texture | null };
@@ -123,7 +124,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group); floorU.uMan.value.set(0, 1.35, places.man.height, places.man.height * places.man.aspect);
 const piano = new Piano(city.wide.texture, city.target.texture, manU.uIn, bake.uKA); let beat2 = 0;
-let barShare = 0, veil = 1; const { comp, u: finish } = film(R, scene, cam);
+let opening = true, barShare = 0, veil = 1; const { comp, u: finish } = film(R, scene, cam);
 comp.addPass(gate.pass);
 
 // ---------- camera: scroll position, where it stands, what it looks at, lens ----------
@@ -201,7 +202,9 @@ function develop(t: number, k: number) {
   finish.uT.value = calm ? .3 : t; finish.uFade.value = intro * k * veil; comp.render();
 }
 function size() {
-  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp; subtitles.size(clamp((h - w / 2.2) / 2, 0, innerHeight * .11));
+  const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[quality.level], pr = Math.min(devicePixelRatio || 1, q);
+  // the film itself may be drawn smaller on a slow machine; the last step, lens and grain, always has the sharpness of the screen and brings the edges back (src/film.ts)
+  opening = gate.pass.enabled; const out = opening ? pr : Math.min(devicePixelRatio || 1, LEVELS[0][0]); R.setPixelRatio(out); R.setSize(w, h, false); finish.uUp.value.set(1 / Math.round(w * pr), 1 / Math.round(h * pr), Math.min(1, (out / pr - 1) * 2.2)); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp; subtitles.size(clamp((h - w / 2.2) / 2, 0, innerHeight * .11));
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); for (const g of inGlass) g.target.setSize(Math.round(w * pr * m * .8), Math.round(h * pr * m * .8)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
 // However hard someone scrolls, the film keeps its own time (src/pace.ts); a gentle hand goes as slowly as it likes.
@@ -224,8 +227,8 @@ function follow(now: number) {
   if (!held && now - moved > 180 && Math.abs(goal - r) * track > 2) { scrollTo(0, goal * track); bar = clamp(scrollY / track, 0, 1 + LENGTH); }
   return goal;
 }
-let speed = 0, fetching = false, worked = false, last = 0, sNow = 0, bad = 0, seen = 0; /** one length of scene 1 in dots */ const maxS = () => document.documentElement.scrollHeight - innerHeight;
-if (location.search.includes('probe')) (window as any).__film = () => sNow; // for the timing test
+let speed = 0, fetching = false, worked = false, last = 0, sNow = 0; /** one length of scene 1 in dots */ const maxS = () => document.documentElement.scrollHeight - innerHeight;
+if (location.search.includes('probe')) (window as any).__film = () => sNow, (window as any).__sharp = () => quality.level; // for the timing test
 let track = 1, pinned = 0; // the film always opens on its first shot, whatever scroll position the browser remembers
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 function frame(ms: number) {
@@ -241,14 +244,7 @@ function frame(ms: number) {
   // step down when frames keep arriving late; ignore single hiccups and tab switches
   const own = !worked; if (trip && !trip.in) for (let i = 0; i < 3; i++) give(true, 0);
   worked = give(entered && sNow > .15 && (sNow < RUN - .01 || sNow > FREE + .005), sNow > .9 ? 1 : 2); // a frame that also carried work for scene 2 says nothing about this machine
-  if (raw < .25 && own) { seen++; spent += raw; if (raw > .0215) bad++;
-    // a machine at under half speed is not left to struggle down one step at a time: it takes two at once, after a third of the wait
-    if (seen === 16 && spent > .62 && level < LEVELS.length - 1) { if (rose) ceiling = level + 1; level = Math.min(LEVELS.length - 1, level + 2); smooth = seen = bad = spent = 0; rose = false; size(); }
-    if (seen >= 50) {
-    // a slow start must not leave the picture soft for good: after six smooth seconds it tries one step sharper, and never again a step that proved too heavy
-    if (bad > 22) { if (rose) ceiling = level + 1; smooth = 0; rose = false; if (level < LEVELS.length - 1) { level++; size(); } }
-    else if (bad < 3) { if (++smooth >= 7) { rose = level > ceiling; if (rose) { level--; size(); } smooth = 0; } } else smooth = 0;
-    seen = bad = spent = 0; } }
+  if (raw < .25 && own && intro >= 1 && quality.frame(raw, sNow) || opening !== gate.pass.enabled) size();
   menu.frame(sNow, 1 + LENGTH, dt); requestAnimationFrame(frame);
 }
 // ---------- the menu, and the way to a part of the film ----------

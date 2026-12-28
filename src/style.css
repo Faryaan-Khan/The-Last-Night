@@ -14,7 +14,7 @@ body.locked{overflow:hidden}
 .line::before{content:'';position:absolute;inset:-1.1em -4em;background:radial-gradient(closest-side,rgba(var(--glow),.075),transparent)}
 .text{display:block;filter:drop-shadow(0 0 7px rgba(var(--glow),.34)) drop-shadow(0 0 1px rgba(var(--glow),.3));-webkit-mask-image:var(--grain);mask-image:var(--grain)}
 .text span{display:inline-block;background:linear-gradient(var(--ink));-webkit-background-clip:text;background-clip:text;color:transparent;opacity:var(--o,1)}
-.line.write .text span{animation:write 1.15s ease-out both}
+.line.write{will-change:opacity}.line.write .text span{animation:write 1.15s ease-out both}
 @keyframes write{0%{opacity:0;filter:blur(3px)}36%{opacity:var(--o,1);filter:blur(0) brightness(1.45)}100%{opacity:var(--o,1);filter:none}}
 .line i{position:absolute;width:5px;height:5px;margin:-3px 0 0 -2px;border-radius:50%;background:radial-gradient(#fff3cf,#e6c07a 60%,#8a6630);box-shadow:0 0 16px 4px #ffd58a77}
 .line b{position:absolute;right:3px;top:2px;width:230px;height:1px;transform-origin:100% 50%;background:linear-gradient(90deg,transparent,rgba(var(--glow),.55))}

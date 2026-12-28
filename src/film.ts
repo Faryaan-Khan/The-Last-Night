@@ -18,9 +18,12 @@ class Glow extends UnrealBloomPass {
 export function film(R: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera) {
   const comp = new EffectComposer(R, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: phone ? 2 : 4 })); comp.addPass(new RenderPass(scene, cam));
   const glow = new Glow(new THREE.Vector2(256, 256), .30, .8, .70); comp.addPass(glow);
-  const pass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uT: { value: 0 }, uFade: { value: 1 }, uExp: { value: 1.5 } }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
-    fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse,tGlow;uniform float uT,uFade,uExp;${HASH}
-    void main(){vec2 d=u-.5;float r=dot(d,d);vec2 o=d*r*.004;vec3 c=(vec3(texture2D(tDiffuse,u+o).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-o).b)+vec3(texture2D(tGlow,u+o).r,texture2D(tGlow,u).g,texture2D(tGlow,u-o).b))*uExp;
+  const pass = new ShaderPass({ uniforms: { tDiffuse: { value: null }, tGlow: { value: null }, uT: { value: 0 }, uFade: { value: 1 }, uExp: { value: 1.5 }, uUp: { value: new THREE.Vector3(1, 1, 0) } }, vertexShader: `varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader: `varying vec2 u;uniform sampler2D tDiffuse,tGlow;uniform float uT,uFade,uExp;uniform vec3 uUp;vec3 soft(vec3 c){return c/(1.+max(c.r,max(c.g,c.b)));}${HASH}
+    void main(){vec2 d=u-.5;float r=dot(d,d);vec2 o=d*r*.004;vec3 s=vec3(texture2D(tDiffuse,u+o).r,texture2D(tDiffuse,u).g,texture2D(tDiffuse,u-o).b);
+      // drawn smaller than the screen: edges get their bite back, never beyond the lightest and darkest neighbour, so nothing rings
+      if(uUp.z>0.){vec3 a=soft(texture2D(tDiffuse,u+vec2(uUp.x,0.)).rgb),b=soft(texture2D(tDiffuse,u-vec2(uUp.x,0.)).rgb),e=soft(texture2D(tDiffuse,u+vec2(0.,uUp.y)).rgb),f=soft(texture2D(tDiffuse,u-vec2(0.,uUp.y)).rgb),k=soft(s),lo=min(k,min(min(a,b),min(e,f))),hi=max(k,max(max(a,b),max(e,f)));k=clamp(k+(k-(a+b+e+f)*.25)*1.1*uUp.z,lo,hi);s=k/(1.-min(max(k.r,max(k.g,k.b)),.995));}
+      vec3 c=(s+vec3(texture2D(tGlow,u+o).r,texture2D(tGlow,u).g,texture2D(tGlow,u-o).b))*uExp;
       float l=dot(c,vec3(.2126,.7152,.0722));c=mix(vec3(l),c,1.06);c=mix(c,c*vec3(.90,.99,1.12),smoothstep(.14,.0,l));c*=1.-.95*r;
       // saturated lamps burn towards white instead of clipping to flat colour
       float m=max(c.r,max(c.g,c.b));c=mix(c,vec3(m),smoothstep(1.1,7.,m)*.55);
