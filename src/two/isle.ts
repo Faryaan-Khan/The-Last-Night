@@ -9,12 +9,12 @@ import { HASH } from '../shared';
 export const TALL = .84, HORIZON = .345, ASPECT = 1536 / 1006;
 /** The stretch of water the second painting covers: middle, size, in heights of the eye above the sea. */
 export const FALL = { x: 0, z: -2.72, size: 3.3 };
-const SEA = `uniform sampler2D t,tMask,tFall,tFlow;uniform float uT,uLive,uK,uDay,uWide;${HASH}
+const SEA = `uniform sampler2D t,tMask,tFall,tFlow,tReal;uniform float uReal;uniform float uT,uLive,uK,uDay,uWide;${HASH}
 const float TALL=${TALL.toFixed(3)},HZ=${HORIZON.toFixed(3)},ASP=${ASPECT.toFixed(5)};const vec3 E0=vec3(0.,1.,0.);
 vec3 pic(vec2 u){return pow(texture2D(t,u).rgb,vec3(2.2));}
 vec3 two(vec2 u,vec2 d,float ph){float a=fract(ph),b=fract(ph+.5);return mix(pic(u-d*(a-.5)),pic(u-d*(b-.5)),abs(a*2.-1.));} // two copies carried along in turn: movement without a jump
 // relief of the paint, lit from above, the same as on the wall
-vec3 ridge(vec2 u,vec3 c){vec2 e=vec2(0.,1./1006.);float a=dot(texture2D(t,u+e).rgb-texture2D(t,u-e).rgb,vec3(.33));return c*(1.+a*-1.6)+vec3(1.,.8,.55)*max(0.,-a)*.06;}
+vec3 ridge(vec2 u,vec3 c){vec2 e=vec2(0.,1./1006.);float a=dot(texture2D(t,u+e).rgb-texture2D(t,u-e).rgb,vec3(.33));float k=1.-smoothstep(0.,.7,uReal);return c*(1.+a*-1.6*k)+vec3(1.,.8,.55)*max(0.,-a)*.06*k;}
 vec3 canvas(vec2 u){
   vec3 m=texture2D(tMask,u).rgb;float sky=m.g,sea=m.r,far=clamp((HZ-u.y)/HZ,0.,1.);
   // the strokes themselves loosen first: each one leans a little to and fro
@@ -26,6 +26,8 @@ vec3 canvas(vec2 u){
   // light running over the water, and foam that keeps arriving at the reef and the beach
   float glint=smoothstep(.36,.62,gn(vec2(q.x*70.,q.y*190.)+vec2(uT*.35,-uT*1.1))+.25*gn(q*9.-uT*.15));c+=vec3(.75,1.,.95)*glint*sea*uLive*.22*(.25+far);
   float b=m.b,wash=fract(uT*.115+gn(q*3.)*1.2);float broken=smoothstep(.42,.75,vn(q*vec2(150.,260.)+vec2(uT*.4,0.))*.55+vn(q*vec2(38.,70.)-uT*.12)*.45);float line=smoothstep(.16,.0,abs(b-.62-wash*.34))*(1.-wash)*smoothstep(.0,.15,wash)*step(.02,b);c=mix(c,vec3(.80,.93,.92),line*broken*.42*uLive*max(sea,.0));
+  // the same view as it is in life: the strokes sink into it, first where the picture is quiet, and nothing moves from its place
+  if(uReal>0.){vec3 r=pow(texture2D(tReal,u+lean*(1.-uReal)).rgb,vec3(2.2));c=mix(c,r,smoothstep(0.,1.,clamp(uReal*1.35-.35*vn(q*3.+5.),0.,1.)));}
   return c;}
 // the water beyond the canvas: the second painting, its sand carried along the way it falls
 vec3 deep(vec2 p){
@@ -41,16 +43,16 @@ vec3 world(vec3 o,vec3 r){
   else{float k=(-6.4-o.z)/min(r.z,-1e-3);vec3 e=o+r*k-E0;vec2 u=vec2(e.x/-e.z/(TALL*ASP)+.5,e.y/-e.z/TALL+HZ);c=canvas(clamp(vec2(1.-abs(1.-abs(u.x)),u.y),.002,.998));}
   return c;}`;
 export class Isle {
-  u = { t: { value: null as THREE.Texture | null }, tMask: { value: null as THREE.Texture | null }, tFall: { value: null as THREE.Texture | null }, tFlow: { value: null as THREE.Texture | null }, uT: { value: 0 }, uLive: { value: 0 }, uK: { value: 1 }, uDay: { value: 0 }, uFire: { value: new THREE.Vector3() },
+  u = { t: { value: null as THREE.Texture | null }, tMask: { value: null as THREE.Texture | null }, tFall: { value: null as THREE.Texture | null }, tFlow: { value: null as THREE.Texture | null }, /** the photograph the painting was made from, and how much of it shows */ tReal: { value: null as THREE.Texture | null }, uReal: { value: 0 }, /** how much of this scene covers the one below it */ uOver: { value: 1 }, uT: { value: 0 }, uLive: { value: 0 }, uK: { value: 1 }, uDay: { value: 0 }, uFire: { value: new THREE.Vector3() },
     uEye: { value: new THREE.Vector3(0, 1, 0) }, uTurn: { value: new THREE.Matrix3() }, uLens: { value: new THREE.Vector3() }, uDark: { value: 0 }, /** 0 while only the canvas shows, 1 once the view leaves it */ uWide: { value: 0 } };
-  scene = new THREE.Scene();
+  scene = new THREE.Scene(); /** the same picture again, to be laid over the flight */ over!: THREE.Mesh;
   /** What hangs on the wall. */
   wall = new THREE.ShaderMaterial({ uniforms: this.u, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec2 u;uniform vec3 uFire;${SEA}void main(){vec3 c=canvas(u);c*=mix(vec3(1.,.93,.82),vec3(1.),uDay);c=mix(c,vec3(dot(c,vec3(.3,.6,.1))),.10*(1.-uDay));float lamp=mix(.66,1.05,smoothstep(0.,1.,u.y))*(1.-.35*pow(abs(u.x-.5)*2.,2.));gl_FragColor=vec4(c*mix(lamp*.44*uK,uK*.52,uDay)+c*uFire,1.);}` });
   constructor() {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, vertexShader: 'varying vec2 n;void main(){n=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
-      fragmentShader: `varying vec2 n;uniform vec3 uEye,uLens;uniform mat3 uTurn;uniform float uDark;${SEA}void main(){vec3 r=normalize(uTurn*vec3(n.x*uLens.x,n.y*uLens.y+uLens.z,-1.));vec3 c=world(uEye,r)*uK*.52;float v=dot(n,n);c*=mix(1.,exp(-v*2.2)*.9,uDark*.9)*(1.-uDark*uDark);gl_FragColor=vec4(c,1.);}` }));
-    m.frustumCulled = false; this.scene.add(m);
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ uniforms: this.u, depthTest: false, depthWrite: false, transparent: true, vertexShader: 'varying vec2 n;void main(){n=position.xy;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader: `varying vec2 n;uniform vec3 uEye,uLens;uniform mat3 uTurn;uniform float uDark,uOver;${SEA}void main(){vec3 r=normalize(uTurn*vec3(n.x*uLens.x,n.y*uLens.y+uLens.z,-1.));vec3 c=world(uEye,r)*uK*.52;float v=dot(n,n);c*=mix(1.,exp(-v*2.2)*.9,uDark*.9)*(1.-uDark*uDark);gl_FragColor=vec4(c,uOver);}` }));
+    m.frustumCulled = false; this.scene.add(m); this.over = new THREE.Mesh(m.geometry, m.material); this.over.frustumCulled = false; this.over.renderOrder = 9; this.over.visible = false;
   }
   /** @param half how much of the canvas shows, as half its width and height, when the camera stands square to it */
   look(eye: number[], pitch: number, yaw: number, w: number, h: number, shift: number) { this.u.uEye.value.set(eye[0], eye[1], eye[2]); this.u.uTurn.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'))); this.u.uLens.value.set(w, h, shift); }

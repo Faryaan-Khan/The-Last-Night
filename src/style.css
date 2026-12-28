@@ -1,8 +1,7 @@
 @import '@fontsource-variable/archivo/wdth.css';
 @import '@fontsource/old-standard-tt/latin-400.css';
 @import '@fontsource/old-standard-tt/latin-700.css';
-@import '@fontsource/homemade-apple/latin-400.css';
-@import '@fontsource/special-elite/latin-400.css';
+@import '@fontsource/playfair-display/latin-700.css';
 *{box-sizing:border-box;margin:0}
 html{background:#000;color:#e9e6e0;font-family:'Archivo Variable',Arial,sans-serif;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
 html::-webkit-scrollbar{display:none}

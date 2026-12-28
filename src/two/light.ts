@@ -6,7 +6,7 @@ export const lampAt = plan.lamps.map(l => new THREE.Vector3(...(l as [number, nu
 export const U = {
   uOn: { value: new Float32Array(9) }, uRoom: { value: 1 }, uPic: { value: 1 }, uSky: { value: new THREE.Vector3() }, uLamp: { value: lampAt }, uDim: { value: 1 }, uShow: { value: 0 },
   tL0: { value: null as THREE.Texture | null }, tL1: { value: null as THREE.Texture | null }, tL2: { value: null as THREE.Texture | null }, tL3: { value: null as THREE.Texture | null }, uScale: { value: new Array(12).fill(1) as number[] },
-  tIn: { value: null as THREE.CubeTexture | null }, tOut: { value: null as THREE.CubeTexture | null }, tCity: { value: null as THREE.Texture | null }, uF: view, uAll: { value: FULL }, uCity: { value: 0 }, /** a desk lamp, for the last picture; below zero there is none */ uPool: { value: -1 }, uT: { value: 0 },
+  tIn: { value: null as THREE.CubeTexture | null }, tOut: { value: null as THREE.CubeTexture | null }, tCity: { value: null as THREE.Texture | null }, uF: view, uAll: { value: FULL }, uCity: { value: 0 }, uT: { value: 0 },
 };
 /** Every surface by hand: colour c, shine s (0 matt to 1 mirror), metal tint F, small unevenness in the normal n. Coordinates q are on the object itself, in metres. */
 const SURFACE: Record<string, string> = {
@@ -22,7 +22,7 @@ const SURFACE: Record<string, string> = {
   paper: `float a=vn(vec2(q.x*3800.,q.y*6.));c=vec3(.56,.50,.39)*(.70+.35*a);s=0.;F=vec3(.0);`,
   dark: `c=vec3(.004);s=.2;F=vec3(.02);`, glow: ``,
 };
-const HEAD = `varying vec2 vL;varying vec3 vQ,vN,vW,vN0;uniform float uOn[9],uScale[12],uRoom,uPic,uDim,uCity,uShow,uPool,uT;uniform vec3 uSky,uLamp[9];uniform sampler2D tL0,tL1,tL2,tL3,tCity;uniform samplerCube tIn,tOut;uniform vec4 uF,uAll;${HASH}
+const HEAD = `varying vec2 vL;varying vec3 vQ,vN,vW,vN0;uniform float uOn[9],uScale[12],uRoom,uPic,uDim,uCity,uShow,uT;uniform vec3 uSky,uLamp[9];uniform sampler2D tL0,tL1,tL2,tL3,tCity;uniform samplerCube tIn,tOut;uniform vec4 uF,uAll;${HASH}
 const vec3 WARM=vec3(1.,.71,.44),COLD=vec3(.52,.62,.86);
 /** A dark studio with two tall soft lights and a low warm one: what a jeweller sets round gold so its shape can be read. */
 vec3 studio(vec3 r,float s){vec3 v=normalize((viewMatrix*vec4(r,0.)).xyz);float k=mix(.55,.05,s);float a=smoothstep(k,0.,abs(v.x+.62)-.13)*smoothstep(-.75,.1,v.y),b=smoothstep(k,0.,abs(v.x-.80)-.05)*smoothstep(-.5,.3,v.y),t=smoothstep(k,0.,abs(v.y-.86)-.08),f=smoothstep(.0,-.9,v.y);return vec3(1.,.93,.82)*(a*1.15+t*.9)+vec3(.72,.82,1.)*b*.75+vec3(.36,.22,.12)*f*.35+vec3(.035,.034,.036)+vec3(.10,.09,.08)*smoothstep(.3,1.,v.z);}
@@ -42,7 +42,6 @@ export function surface(name: string, lit: 'in' | 'door' | 'free', extra: Record
     : lit === 'door' ? `vec3 a=texture2D(tL3,vL).rgb;a*=a;E=vec3(1.,.76,.50)*a.g*uScale[10]*uPic*5.2+(COLD*uRoom*.05+uSky*.06)*a.b*uScale[11];`
     : `for(int i=0;i<9;i++){vec3 v=uLamp[i]-vW;float dd=dot(v,v);v/=sqrt(dd);E+=WARM*uOn[i]*(.28*max(0.,dot(N,v)*.75+.25)*smoothstep(-.25,.5,v.y))/(dd+.02)*.085;H+=WARM*uOn[i]*pow(max(0.,dot(R,v)),mix(6.,220.,s*s))*mix(.05,1.8,s*s)/(dd*3.+.25);}E+=(COLD*.012*uRoom+uSky*mix(.07,.014,step(8.12,vW.x)))*(.5-.5*N.x)+(vec3(1.,.76,.50)*uPic*.42*max(0.,N.y*.45-N.x*.35+.12)+COLD*.05*uRoom)*step(vW.x,8.12);
       {float up=1.+5.5*smoothstep(1.86,1.62,vW.y)*step(8.1,vW.x);E*=up;H*=up;} // the lamps on the shelf's side are nearer than the nine points
-      if(uPool>=0.){vec3 v=vec3(-.30,.46,-.24)-vW;float dd=dot(v,v);v/=sqrt(dd);float cone=smoothstep(.50,.93,v.y);E=vec3(1.,.74,.45)*uPool*cone*max(0.,dot(N,v))*.42/(dd+.10);H=vec3(1.,.74,.45)*uPool*cone*pow(max(0.,dot(R,v)),mix(5.,90.,s*s))*.5*s/(dd+.10);}
       if(uShow>0.){vec3 v=normalize(cameraPosition+vec3(0.,.42,.18)-vW),w=normalize(cameraPosition+vec3(0.,.10,-.6)-vW);E=mix(E,vec3(1.,.86,.68)*(.46*max(0.,dot(N,v))+.07)+COLD*.10*max(0.,dot(N,w)),uShow);H=mix(H,vec3(1.,.86,.68)*(pow(max(0.,dot(R,v)),mix(5.,160.,s*s))*2.2*s)+COLD*pow(max(0.,dot(R,w)),30.)*.5*s,uShow);}`;
   return new THREE.ShaderMaterial({ side: name === 'silk' ? THREE.DoubleSide : THREE.FrontSide, uniforms: { ...U, ...extra }, vertexShader: VERT, fragmentShader: `${HEAD}${Object.keys(extra).filter(k => !(k in U)).map(k => `uniform ${k.startsWith('t') ? 'sampler2D' : 'float'} ${k};`).join('')}
   void main(){${lit === 'door' ? 'if(abs(vW.z-4.75)>1.449)discard;' : ''}

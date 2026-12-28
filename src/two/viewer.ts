@@ -8,8 +8,20 @@ import { LISTS, type Kind, type Piece, type Vault } from './vault';
 const $ = <T extends HTMLElement>(q: string) => document.querySelector(q) as T, V3 = THREE.Vector3, NAMES: Record<Kind, string> = { certificates: 'Certificate', trophies: 'Trophy', medals: 'Medal' };
 const SIZE: Record<Kind, [w: number, h: number]> = { certificates: [.50, .39], trophies: [.27, .31], medals: [.17, .24] };
 type Held = { i: number; o: THREE.Object3D; k: number };
+/**
+ * Two fingers on a trackpad send a long stream that runs on by itself after they have left it. One stroke is one step, however hard it was:
+ * after a step nothing counts until the stream has stopped, or until it clearly speeds up again, which is the next stroke. A mouse wheel steps notch by notch.
+ */
+export class Swipe {
+  private sum = 0; private last = -1e4; private at = -1e4; private done = false; private low = 0; private was = 0;
+  take(x: number, y: number, mode: number, now: number) {
+    const d = (Math.abs(x) > Math.abs(y) ? x : y) * (mode === 1 ? 40 : mode === 2 ? 400 : 1), a = Math.abs(d), notch = mode === 1 || a >= 100 && d === this.was; if (now - this.last > 180 || !this.done && d * this.sum < 0) { this.sum = 0; this.done = false; } this.last = now; this.was = d;
+    if (this.done) { this.low = Math.min(this.low, a); if (now - this.at < 380) { this.low = Math.max(this.low * .9, a * .9); return 0; } if (!notch && a < Math.max(14, this.low * 2.2)) return 0; this.done = false; this.sum = 0; }
+    this.sum += d; if (Math.abs(this.sum) < 30) return 0; const n = Math.sign(this.sum); this.done = true; this.at = now; this.sum = 0; this.low = a; return n;
+  }
+}
 export class Viewer {
-  /** 0 on the wall, 1 in front of the visitor */ private near = 0; private kind: Kind | null = null; private i = 0; private slide = 0; private held = new Map<number, Held>(); private hang?: Piece; private spin = 0; private open = false; private can = false; private last = ''; private dark: THREE.Mesh; private grab: { x: number; y: number; id: number; far: boolean; s: number } | null = null; private wheel = 0; private rested = 0; private back?: HTMLElement;
+  /** 0 on the wall, 1 in front of the visitor */ private near = 0; private kind: Kind | null = null; private i = 0; private slide = 0; private held = new Map<number, Held>(); private hang?: Piece; private spin = 0; private open = false; private can = false; private last = ''; private dark: THREE.Mesh; private grab: { x: number; y: number; id: number; far: boolean; s: number } | null = null; private swipe = new Swipe(); private back?: HTMLElement;
   /** how far the drawer stands out */ drawer = 0; onSound?: (what: 'take' | 'next' | 'put' | 'drawer') => void; private ray = new THREE.Raycaster(); private hit = new THREE.Vector2(); private targets: THREE.Mesh[] = []; private stage = new THREE.Group(); private ui = $('#near');
   constructor(private vault: Vault, scene: THREE.Scene, private cam: THREE.PerspectiveCamera) {
     this.dark = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { k: { value: 0 } }, vertexShader: 'varying vec2 n;void main(){n=position.xy;gl_Position=vec4(position.xy,.0,1.);gl_Position.z=.943;}', fragmentShader: 'varying vec2 n;uniform float k;void main(){gl_FragColor=vec4(.003,.003,.004,k*(.80+.10*dot(n,n)));}' })); this.dark.frustumCulled = false; this.dark.renderOrder = 20; this.dark.visible = false; scene.add(this.stage, this.dark);
@@ -19,7 +31,7 @@ export class Viewer {
     const list = $('#pieces'); for (const p of vault.pieces) { const b = document.createElement('button'); b.type = 'button'; b.textContent = LISTS[p.kind][p.i].title; b.onclick = () => { this.back = b; this.take(p); }; list.append(b); } if (LISTS.certificates.length > 8) { const b = document.createElement('button'); b.type = 'button'; b.textContent = 'Open the drawer with more certificates'; b.onclick = () => { this.back = b; this.take({ drawer: true }); }; list.append(b); }
     $('#prev').onclick = () => this.go(-1); $('#next').onclick = () => this.go(1); $('#shut').onclick = () => this.shut();
     addEventListener('keydown', e => { if (!this.open) return; const k = e.key; if (k === 'Escape') this.shut(); else if (k === 'ArrowLeft' || k === 'ArrowUp') this.go(-1); else if (k === 'ArrowRight' || k === 'ArrowDown') this.go(1); else if (k === 'Home') this.to(0); else if (k === 'End') this.to(this.n - 1); else if (k === ' ' || k === 'PageDown' || k === 'PageUp') { if (k === ' ' && (e.target as HTMLElement).closest('button')) return; } else return; e.preventDefault(); });
-    addEventListener('wheel', e => { if (!this.open) return; e.preventDefault(); const now = performance.now(); if (now - this.rested > 160) this.wheel = 0; this.rested = now; const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY; this.wheel += d * (e.deltaMode === 1 ? 30 : 1); if (Math.abs(this.wheel) > 70) { this.go(Math.sign(this.wheel)); this.wheel = -Math.sign(this.wheel) * 130; } }, { passive: false });
+    addEventListener('wheel', e => { if (!this.open) return; e.preventDefault(); const n = this.swipe.take(e.deltaX, e.deltaY, e.deltaMode, performance.now()); if (n) this.go(n); }, { passive: false });
     addEventListener('touchmove', e => { if (this.open) e.preventDefault(); }, { passive: false });
     view.addEventListener('pointerdown', e => { this.grab = this.open ? { x: e.clientX, y: e.clientY, id: e.pointerId, far: false, s: this.slide } : null; if (this.grab) view.setPointerCapture(e.pointerId); });
     view.addEventListener('pointermove', e => { const g = this.grab; if (!g || !this.open || g.id !== e.pointerId) return; const d = e.clientX - g.x; if (Math.abs(d) > 8) g.far = true; if (g.far) this.slide = this.edge(g.s - d / this.pitch()); });
