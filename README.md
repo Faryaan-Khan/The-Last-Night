@@ -1,12 +1,22 @@
 # The Last Night
 
+[![Check](https://github.com/Faryaan-Khan/The-Last-Night/actions/workflows/check.yml/badge.svg)](https://github.com/Faryaan-Khan/The-Last-Night/actions/workflows/check.yml)
+[![Release](https://img.shields.io/github/v/release/Faryaan-Khan/The-Last-Night)](https://github.com/Faryaan-Khan/The-Last-Night/releases)
+
+![Midnight over Kuala Lumpur, seen from behind a man in a long black cape](docs/screenshots/v0.3.0/04-midnight.jpg)
+
 The portfolio of [Faryaan Khan](https://github.com/Faryaan-Khan), told as one night: Kuala Lumpur, New Year's Eve, the last minute before midnight. You scroll, the camera moves, and what looks like a story turns out to be about its author.
 
 This is version 0.3 of my portfolio and continues from [versions 0.1 and 0.2](https://github.com/Faryaan-Khan/portfolio), which stay online at [faryaan-khan.github.io/portfolio](https://faryaan-khan.github.io/portfolio/).
 
 ## Where it stands
 
-Two scenes: the penthouse, from the window to the first clue, and the painting with what is behind it. The hidden lab and the ending are still to come.
+Two scenes: the penthouse, from the window to the first clue, and the painting with what is behind it. The hidden lab and the ending are still to come. What is planned is in the [open issues](https://github.com/Faryaan-Khan/The-Last-Night/issues), what changed is in the [changelog](CHANGELOG.md).
+
+| | |
+| --- | --- |
+| ![The countdown on the towers](docs/screenshots/v0.3.0/03-countdown.jpg) | ![Le Morne, behind the painting](docs/screenshots/v0.3.0/06-le-morne.jpg) |
+| ![The gold pocket watch](docs/screenshots/v0.3.0/07-the-watch.jpg) | ![The vault, with empty places for certificates](docs/screenshots/v0.3.0/09-the-vault.jpg) |
 
 ## Certificates, trophies and medals
 
@@ -38,7 +48,9 @@ npm install
 npm run dev
 ```
 
-`npm run build` checks the types and writes the site to `dist`. Rebuilding the city itself is described in [tools/blender](tools/blender/README.md).
+`npm run build` checks the types and writes the site to `dist`. To watch a released version without building it, run `docker run --rm -p 8080:80 ghcr.io/faryaan-khan/the-last-night` and open `localhost:8080`, or serve the zip attached to a [release](https://github.com/Faryaan-Khan/The-Last-Night/releases) with any web server.
+
+Rebuilding the city itself is described in [tools/blender](tools/blender/README.md).
 
 ## Credits
 

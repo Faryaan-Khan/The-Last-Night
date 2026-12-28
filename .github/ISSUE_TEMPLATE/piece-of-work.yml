@@ -1,0 +1,19 @@
+name: A piece of work
+description: A scene, an object, a sound or something behind the film
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: What should be there at the end?
+    validations: {required: true}
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      value: |
+        - [ ] 
+  - type: textarea
+    id: locked
+    attributes:
+      label: What must not change?
+      description: Scenes 1 and 2 are locked. Name anything else that has to stay as it is.
