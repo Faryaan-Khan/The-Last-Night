@@ -5,7 +5,7 @@ import type { Hero } from '../hero';
 import type { Still } from '../still';
 import { HASH, calm, clamp, mix, phone, ss, still } from '../shared';
 import { Casket } from './casket';
-import { ASPECT, HORIZON, Isle, TALL } from './isle';
+import { Isle } from './isle';
 import { Morne } from './morne';
 import { U, surface } from './light';
 import { fonts } from './paper';
@@ -19,7 +19,7 @@ import { Viewer } from './viewer';
  */
 export const LENGTH = 2.5;
 /** When things happen. Everything, sound included, reads from here. */
-export const AT = { swap: .17, /** highest above the reef */ above: .40, /** back in paint */ dive: .53, tilt: .34, down: .56, bang: .72, lid: .86, watch: .97, leave: 1.08, worn: 1.17, open: 1.25, opened: 1.42, wheels: [1.46, 1.50, 1.54, 1.58], bolts: [1.625, 1.643, 1.661, 1.679], part: 1.70, parted: 1.80, lamps: 1.79, browse: 1.93, file: 2.05, ink: 2.12, mirror: 2.23, out: 2.33, again: 2.285, tip: 2.35, black: 2.44, lamp: 2.465 };
+export const AT = { swap: .17, /** highest above the reef */ above: .40, /** through the surface */ under: .60, bang: .72, lid: .86, watch: .97, leave: 1.08, worn: 1.17, open: 1.25, opened: 1.42, wheels: [1.46, 1.50, 1.54, 1.58], bolts: [1.625, 1.643, 1.661, 1.679], part: 1.70, parted: 1.80, lamps: 1.79, browse: 1.93, file: 2.05, ink: 2.12, mirror: 2.23, out: 2.33, again: 2.285, tip: 2.35, black: 2.44, lamp: 2.465 };
 export type Stage = {
   R: THREE.WebGLRenderer; scene: THREE.Scene; cam: THREE.PerspectiveCamera; look: THREE.Vector3; dir: THREE.Vector3; ptr: { x: number; y: number }; sky: THREE.Vector3; city: City; shells: Fireworks; hero: Hero; still3: Still; floor: THREE.Mesh; panes: THREE.Object3D[];
   canvas: THREE.Mesh; paint: THREE.Texture; /** cut the wall open behind the painting, or close it */ open(on: boolean): void; holed(): THREE.Mesh[]; pass: { scene: THREE.Scene; camera: THREE.Camera }; bar(): number;
@@ -44,7 +44,7 @@ function moulding() {
 
 export class Scene2 {
   ready = false; private sent = false; isle = new Isle(); morne = new Morne(); vault = new Vault(); casket = new Casket(); viewer!: Viewer; /** how far each part has come, for the sound */ q = 0;
-  private door = new THREE.Group(); private back = new THREE.Group(); private group = new THREE.Group(); private fly = new THREE.PerspectiveCamera(); private burst = -9; private t = 0; private was = 0; private keys: [number, View][] = []; private asp = 0; private ghost = new THREE.PerspectiveCamera(); private toured = false; private cubes: THREE.CubeCamera[] = [];
+  private door = new THREE.Group(); private back = new THREE.Group(); private group = new THREE.Group(); private burst = -9; private t = 0; private was = 0; private keys: [number, View][] = []; private asp = 0; private ghost = new THREE.PerspectiveCamera(); private toured = false; private cubes: THREE.CubeCamera[] = [];
  
   private score?: Score2; hear(s: Score2) { this.score = s; }
   constructor(private S: Stage) {
@@ -59,14 +59,14 @@ export class Scene2 {
   dress() { this.capture(1); }
   async load(base: string) {
     uploader(this.S.R); const get = (n: string, plain = true) => picture(base + n, plain ? {} : { mip: true, sharp: 8 }), z = phone ? '-phone.webp' : '.webp', { S } = this;
-    const [mask, fall, flow, sea, seab, air, airb, cut, ground, land] = await Promise.all([get('alive.webp'), get('fall' + z, false), get('flow.webp'), get('sea' + z, false), get('seab.webp'), get('air' + z, false), get('airb.webp'), get('cut.webp'), fetch(base + 'morne.json').then(r => r.json()), fetch(base + 'morne.bin').then(r => r.arrayBuffer()), fonts(), this.vault.load(base), this.casket.load(base)]); const u = this.isle.u; u.t.value = S.paint; u.tMask.value = mask; u.tFall.value = fall; u.tFlow.value = flow; u.tReal.value = sea; this.morne.build(ground, land, { sea, seab, air, airb, cut }); this.morne.scene.add(this.isle.over);
+    const [mask, sea, seab, air, airb, cut, ground, land] = await Promise.all([get('alive.webp'), get('sea' + z, false), get('seab.webp'), get('air' + z, false), get('airb.webp'), get('cut.webp'), fetch(base + 'morne.json').then(r => r.json()), fetch(base + 'morne.bin').then(r => r.arrayBuffer()), fonts(), this.vault.load(base), this.casket.load(base)]); const u = this.isle.u; u.t.value = S.paint; u.tMask.value = mask; u.tReal.value = sea; this.morne.build(ground, land, { sea, seab, air, airb, cut });
     // the painting becomes a door: canvas, gilt frame, and the back that was turned to the wall
     this.door.position.set(HINGE[0], 0, HINGE[1]); this.buildBack(); this.door.add(this.back); this.group.add(this.door, this.vault.group, this.casket.group); this.group.visible = false; S.scene.add(this.group);
     this.viewer = new Viewer(this.vault, S.scene, S.cam); this.viewer.onSound = w => this.score?.piece(w); this.casket.onTick = k => this.score?.watch(k);
     // whatever is left to hand over: drawn sheets and numerals; then every surface, then what the vault mirrors, one small piece after another
     const { R } = S, done = new Set<unknown>(); for (const t of this.used(this.group)) { await turn(); R.initTexture(t); }
     const ready = async (o: THREE.Object3D, cam: THREE.Camera, to?: THREE.Scene) => { const parts: THREE.Mesh[] = []; o.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !done.has(this.key(m))) { done.add(this.key(m)); parts.push(m); } }); for (const m of parts) { await turn(); const one = new THREE.Mesh(m.geometry, m.material); await R.compileAsync(one, cam, to ?? S.scene); } };
-    await ready(this.group, S.cam); await ready(this.viewer.warm(), S.cam); this.viewer.cool(); await ready(this.isle.scene, this.fly, this.isle.scene); await ready(this.morne.scene, this.fly, this.morne.scene); await ready(this.vault.desk.scene, this.vault.desk.camera, this.vault.desk.scene);
+    await ready(this.group, S.cam); await ready(this.viewer.warm(), S.cam); this.viewer.cool(); await ready(this.morne.scene, this.morne.cam, this.morne.scene); await ready(this.vault.desk.scene, this.vault.desk.camera, this.vault.desk.scene);
     for (const h of S.holed()) { await turn(); await R.compileAsync(new THREE.Mesh(h.geometry, h.material), S.cam, S.scene); }
     U.tCity.value = S.city.target.texture; if (!still) for (let f = 0; f < 6; f++) { await turn(); S.quiet(() => { S.indoors(1, 0); this.capture(0, f); }); } this.toured = !still; this.ready = true;
   }
@@ -116,8 +116,8 @@ export class Scene2 {
   /** Give everything back to scene 1. */
   leave() { this.S.floor.visible = true; if (!this.ready || !this.group.visible && this.S.canvas.parent === this.S.scene && this.S.pass.scene === this.S.scene) return; const { S } = this; this.group.visible = false; S.open(false); S.pass.scene = S.scene; S.pass.camera = S.cam; S.canvas.visible = true; S.scene.add(this.frame3); this.frame3.position.set(7.815, 2.05, 4.75); for (const b of S.still3.box) b.visible = true; this.viewer.shut(true); this.was = this.q = 0; }
 
-  /** Some moments must not be rushed past: how much of the usual speed is allowed here. */
-  pace(q: number) { const slow = (a: number, b: number, k: number, e = .02) => 1 - (1 - k) * ss(a - e, a, q) * (1 - ss(b, b + e, q)); return slow(AT.swap, AT.dive - .02, .62, .04) * slow(AT.watch - .01, AT.leave - .025, .22) * slow(AT.wheels[0], AT.bolts[3], .62) * slow(1.88, AT.file, .6) * slow(AT.ink, AT.ink + .05, .5) * slow(AT.again - .01, AT.again + .04, .45) * slow(AT.black, AT.lamp + .01, .3, .01); }
+  /** Arrive somewhere without having come through what lies before it. */
+  land(q: number) { this.viewer?.shut(true); this.was = Math.max(0, q); this.burst = -9; }
 
   frame(q: number, t: number, dt: number) {
     const { S } = this, u = this.isle.u, asp = S.cam.aspect; if (asp !== this.asp) { this.asp = asp; const p = { x: S.ptr.x, y: S.ptr.y }; this.plan(); Object.assign(S.ptr, p); } this.q = q; this.t = t; if (q > 1.2 && !this.sent) { this.sent = true; void this.vault.desk.want().catch(() => { this.sent = false; }); }
@@ -134,14 +134,10 @@ export class Scene2 {
     S.cam.fov = Math.atan(v[6]) * 360 / Math.PI; S.cam.lookAt(S.look); S.cam.updateProjectionMatrix(); S.cam.getWorldDirection(S.dir); S.cam.updateMatrixWorld();
     // ---- the painting, alive and then still
     const inside = q >= AT.swap && q < AT.bang; u.uT.value = calm ? 0 : t; u.uLive.value = q < AT.bang ? ss(.01, .13, q) : 0; u.uReal.value = q < AT.above ? ss(.03, .165, q) : 0; u.uDay.value = q < AT.bang ? ss(.02, .155, q) : 0; u.uK.value = q < AT.bang ? 1 : mix(.22, .85, ss(AT.bang + .03, AT.bang + .14, q)); u.uFire.value.copy(S.sky).multiplyScalar(q < AT.bang ? 0 : .10).addScaledVector(new V3(1, .78, .52), flash * .34);
-    if (inside) {
-      const nx = (this.keys[1][1][6] * asp) * (7.885 - this.keys[1][1][0]) / 2.9, ny = this.keys[1][1][6] * (7.885 - this.keys[1][1][0]) / 1.9, a = ss(AT.swap, AT.tilt + .06, q), b = ss(AT.tilt, AT.down + .03, q), c = ss(AT.down - .05, AT.bang, q), T = mix(.43, .60, clamp(1.4 - asp)), sway = calm ? 0 : Math.sin(t * .23) * .012;
-      const w0 = nx * TALL * ASPECT, h0 = ny * TALL, h = mix(h0, T, ss(.24, .5, q)), w = mix(w0, T * asp, ss(.24, .5, q)); u.uWide.value = ss(AT.tilt - .02, AT.tilt + .10, q);
-      this.isle.look([.10 * a * b + .30 * ss(.40, .66, q) + sway * b, 1 + .06 * b - .80 * c * c * (3 - 2 * c) * .98, -.18 * a - 1.50 * b - .92 * c], -.96 * b - .40 * c + S.ptr.y * -.012 * a, -S.ptr.x * .02 * a, w, h, mix((.5 - HORIZON) * TALL, 0, ss(.24, .52, q))); u.uDark.value = ss(.60, .715, q);
-      // out of the painting into the place itself, up and back until the reef shows its falling sand, and down into it, where the painter takes over again
-      const way = (q - AT.swap) / (AT.above - AT.swap), over = ss(AT.above + .055, AT.dive - .005, q), real = q < AT.dive; u.uOver.value = real ? over : 1; this.isle.over.visible = over > .001;
-      if (real) { this.morne.live = calm ? .0001 : ss(AT.swap, AT.swap + .03, q); this.morne.look(nx / 1, ny / 1, way < 1 ? way : 1 + clamp((q - AT.above) / (AT.dive - AT.above)), asp, calm ? 0 : t, S.ptr.x, S.ptr.y); }
-      S.pass.scene = real ? this.morne.scene : this.isle.scene; S.pass.camera = real ? this.morne.cam : this.fly; if (!this.toured) { this.toured = true; S.quiet(() => this.capture(0)); } S.develop(t, 1); this.viewer.frame(t, dt, false); return;
+    if (inside) { // out of the painting into the place itself, up and back until the reef shows its falling sand, then down to it, through the surface and on into the dark
+      const nx = (this.keys[1][1][6] * asp) * (7.885 - this.keys[1][1][0]) / 2.9, ny = this.keys[1][1][6] * (7.885 - this.keys[1][1][0]) / 1.9, way = q < AT.above ? (q - AT.swap) / (AT.above - AT.swap) : q < AT.under ? 1 + (q - AT.above) / (AT.under - AT.above) : 2 + (q - AT.under) / (AT.bang - .012 - AT.under);
+      this.morne.live = calm ? .0001 : ss(AT.swap, AT.swap + .03, q); this.morne.look(nx, ny, way, asp, calm ? 0 : t, S.ptr.x, S.ptr.y);
+      S.pass.scene = this.morne.scene; S.pass.camera = this.morne.cam; if (!this.toured) { this.toured = true; S.quiet(() => this.capture(0)); } S.develop(t, 1); this.viewer.frame(t, dt, false); return;
     }
     S.pass.scene = S.scene; S.pass.camera = S.cam; if (!this.toured) { this.toured = true; S.quiet(() => this.capture(0)); } this.group.visible = true;
     // ---- the painting as a door

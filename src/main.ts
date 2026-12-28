@@ -10,6 +10,8 @@ import { glassFrag, glassVert } from './rain';
 import { PIANO, Piano, SHADE } from './piano';
 import { Still, clear } from './still';
 import { preload } from './score';
+import { Menu } from './menu';
+import { pace, quietHere } from './pace';
 import { give } from './two/pictures';
 import { Score2 } from './two/score2';
 import { AT as BEAT, LENGTH, Scene2 } from './two/scene2';
@@ -120,7 +122,7 @@ const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 10.6), new THREE.Shader
 floor.rotation.x = -Math.PI / 2; floor.position.set(0, 0, 5.3); scene.add(floor);
 const hero = new Hero(places.man.height, places.man.aspect); hero.group.position.set(0, 0, 1.35); scene.add(hero.group); floorU.uMan.value.set(0, 1.35, places.man.height, places.man.height * places.man.aspect);
 const piano = new Piano(city.wide.texture, city.target.texture, manU.uIn, bake.uKA); let beat2 = 0;
-let barShare = 0; const { comp, u: finish } = film(R, scene, cam);
+let barShare = 0, veil = 1; const { comp, u: finish } = film(R, scene, cam);
 comp.addPass(gate.pass);
 
 // ---------- camera: scroll position, where it stands, what it looks at, lens ----------
@@ -195,7 +197,7 @@ function quiet(run: () => void) {
   lights.forEach(v => v.setScalar(0)); shells.mesh.visible = false; run(); lights.forEach((v, i) => v.copy(kept[i])); shells.mesh.visible = seen;
 }
 function develop(t: number, k: number) {
-  finish.uT.value = calm ? .3 : t; finish.uFade.value = intro * k; comp.render();
+  finish.uT.value = calm ? .3 : t; finish.uFade.value = intro * k * veil; comp.render();
 }
 function captions(s: number) {
   for (const l of lines) { const o = entered ? ss(l.a, l.a + .025, s) * (1 - ss(l.b - .025, l.b, s)) : 0; if (o > .003 || l.on) { l.e.style.opacity = o.toFixed(3); l.on = o > .003; l.e.style.visibility = l.on ? 'visible' : 'hidden'; } }
@@ -204,9 +206,9 @@ function size() {
   const w = innerWidth, h = canvas.clientHeight || innerHeight; asp = w / h; barShare = clamp((h - w / 2.2) / 2, 0, innerHeight * .11) / h * .96; const [q, c] = LEVELS[level], pr = Math.min(devicePixelRatio || 1, q); R.setPixelRatio(pr); R.setSize(w, h, false); comp.setPixelRatio(pr); comp.setSize(w, h); cam.aspect = asp;
   const m = phone ? .4 : .5; mir.setSize(Math.round(w * pr * m), Math.round(h * pr * m)); for (const g of inGlass) g.target.setSize(Math.round(w * pr * m * .8), Math.round(h * pr * m * .8)); city.size(asp < 1 ? Math.round(c * .75) : c, Math.round(c * .72));
 }
-// However hard someone scrolls, the camera keeps to a walking pace: the whole film takes at least thirteen seconds.
+// However hard someone scrolls, the film keeps its own time (src/pace.ts); a gentle hand goes as slowly as it likes.
 // The scrollbar may run ahead a little; once it rests it is brought back to where the film really is.
-const TOP_SPEED = .075, LEAD = .06; let goal = 0, bar = 0, moved = 0, held = false; /** where the film ends: scene 2 joins once it has arrived */ let end = 1; let two: Scene2 | undefined;
+let goal = 0, bar = 0, moved = 0, held = false; /** where the film ends: scene 2 joins once it has arrived */ let end = 1; let two: Scene2 | undefined;
 addEventListener('scroll', () => { moved = performance.now(); }, { passive: true }); addEventListener('touchstart', () => { held = true; }, { passive: true }); for (const e of ['touchend', 'touchcancel']) addEventListener(e, () => { held = false; moved = performance.now(); }, { passive: true });
 /**
  * The last five seconds of the year belong to the clock, not to the hand on the wheel. From there on the film runs by itself, one real second for
@@ -215,22 +217,23 @@ addEventListener('scroll', () => { moved = performance.now(); }, { passive: true
 const SECOND = .0105, RUN = MIDNIGHT - 5 * SECOND, FREE = .578; let back = 0, ran = false;
 const running = () => { if (sNow < RUN) ran = false; else if (sNow >= FREE) ran = true; return sNow >= RUN && !ran && back < 24; };
 /** How fast the film may go here: it comes down to the clock's own pace just before the run, and picks up again after it. */
-const cap = (s: number) => s < RUN ? mix(TOP_SPEED, SECOND, ss(RUN - .022, RUN, s)) : s < FREE ? mix(SECOND, SECOND * 1.75, ss(MIDNIGHT + .012, MIDNIGHT + .035, s)) : mix(SECOND * 1.75, TOP_SPEED, ss(FREE, FREE + .03, s));
+const cap = (s: number) => s < RUN ? mix(pace(s), SECOND, ss(RUN - .022, RUN, s)) : s < FREE ? mix(SECOND, SECOND * 1.75, ss(MIDNIGHT + .012, MIDNIGHT + .035, s)) : mix(SECOND * 1.75, pace(s), ss(FREE, FREE + .03, s));
 function follow(now: number) {
   const r = clamp(scrollY / track, 0, 1 + LENGTH), d = (r - bar) * track; back = d > 0 || sNow < RUN ? 0 : Math.min(48, back - d); // going back on purpose is always allowed
   if (running()) { goal = sNow; bar = r; if (!held && now - moved > 180 && Math.abs(goal - r) * track > 2) { scrollTo(0, goal * track); bar = clamp(scrollY / track, 0, 1 + LENGTH); } return goal; }
-  goal = clamp(clamp(goal + r - bar, 0, end), sNow - LEAD, sNow + LEAD); goal = clamp(goal, 0, end); bar = r;
+  if (Math.abs(d) > 1 && (goal - sNow) * d < 0) goal = sNow; // turning round takes effect at once
+  const lead = clamp(pace(sNow) * 2.2, .03, .09); goal = clamp(clamp(goal + r - bar, 0, end), sNow - lead, sNow + lead); goal = clamp(goal, 0, end); bar = r;
   if (!held && now - moved > 180 && Math.abs(goal - r) * track > 2) { scrollTo(0, goal * track); bar = clamp(scrollY / track, 0, 1 + LENGTH); }
   return goal;
 }
-let fetching = false, worked = false, last = 0, sNow = 0, bad = 0, seen = 0; /** one length of scene 1 in dots */ const maxS = () => document.documentElement.scrollHeight - innerHeight;
+let speed = 0, fetching = false, worked = false, last = 0, sNow = 0, bad = 0, seen = 0; /** one length of scene 1 in dots */ const maxS = () => document.documentElement.scrollHeight - innerHeight;
 if (location.search.includes('probe')) (window as any).__film = () => sNow; // for the timing test
 let track = 1, pinned = 0; // the film always opens on its first shot, whatever scroll position the browser remembers
 addEventListener('pageshow', e => { if (e.persisted) location.reload(); });
 function frame(ms: number) {
   const t = ms / 1000, raw = t - last, dt = Math.min(.05, raw || .016); last = t;
-  if (entered && !fetching && sNow > .12) { fetching = true; two!.hear(score!); Promise.all([two!.load(TWO), score!.fetch(TWO)]).then(() => { end = 1 + LENGTH; }).catch(e => console.error(e)); } // scene 2 is fetched on the way to it
-  const v = (follow(ms) - sNow) * (calm ? 9 : 2.6); const auto = entered && running(), top = sNow > 1 && two ? TOP_SPEED * two.pace(sNow - 1) : v > 0 ? cap(sNow) : TOP_SPEED; sNow += auto ? cap(sNow) * Math.min(raw, .25) : top * Math.tanh(v / top) * dt; ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
+  if (entered && !fetching && (sNow > .12 || menu.isOpen || trip && trip.to > 1)) { fetching = true; two!.hear(score!); Promise.all([two!.load(TWO), score!.fetch(TWO)]).then(() => { end = 1 + LENGTH; }).catch(e => { console.error(e); if (trip && !trip.in) trip = undefined, veil = 1, wait.hidden = true; }); } // scene 2 is fetched on the way to it
+  const v = (follow(ms) - sNow) * (calm ? 9 : 2.6); const auto = entered && running(), top = v < 0 ? pace(sNow) * 1.5 : cap(sNow); if (auto) { speed = cap(sNow); sNow += speed * Math.min(raw, .25); } else { speed += (top * Math.tanh(v / top) - speed) * (1 - Math.exp(-dt / .15)); sNow = clamp(sNow + speed * dt, 0, end); } if (trip) travel(raw); hint(raw); ptr.x += (ptr.tx - ptr.x) * (1 - Math.exp(-dt * 2.2)); ptr.y += (ptr.ty - ptr.y) * (1 - Math.exp(-dt * 2.2));
   if (entered) intro = Math.min(1, intro + dt / 2.6); else { sNow = 0; intro = Math.min(1, intro + dt / 2.2); } gate.frame(t, dt);
   if (t < pinned) { scrollTo(0, 0); sNow = goal = bar = 0; } draw(sNow, t, dt); score?.at(sNow, [dir.x, dir.y, dir.z], clamp((MIDNIGHT - sNow) / .0105, 0, 11), [cam.position.x, cam.position.y, cam.position.z]); if (score) { // one thread, pinned at both ends, that the sound sets swinging
     const v = score.levels(dt); let d = 'M0 10';
@@ -238,7 +241,8 @@ function frame(ms: number) {
     if (d !== drawn) thread.setAttribute('d', drawn = d);
   }
   // step down when frames keep arriving late; ignore single hiccups and tab switches
-  const own = !worked; worked = give(entered && sNow > .15 && (sNow < RUN - .01 || sNow > FREE + .005), sNow > .9 ? 1 : 2); // a frame that also carried work for scene 2 says nothing about this machine
+  const own = !worked; if (trip && !trip.in) for (let i = 0; i < 3; i++) give(true, 0);
+  worked = give(entered && sNow > .15 && (sNow < RUN - .01 || sNow > FREE + .005), sNow > .9 ? 1 : 2); // a frame that also carried work for scene 2 says nothing about this machine
   if (raw < .25 && own) { seen++; spent += raw; if (raw > .0215) bad++;
     // a machine at under half speed is not left to struggle down one step at a time: it takes two at once, after a third of the wait
     if (seen === 16 && spent > .62 && level < LEVELS.length - 1) { if (rose) ceiling = level + 1; level = Math.min(LEVELS.length - 1, level + 2); smooth = seen = bad = spent = 0; rose = false; size(); }
@@ -247,7 +251,25 @@ function frame(ms: number) {
     if (bad > 22) { if (rose) ceiling = level + 1; smooth = 0; rose = false; if (level < LEVELS.length - 1) { level++; size(); } }
     else if (bad < 3) { if (++smooth >= 7) { rose = level > ceiling; if (rose) { level--; size(); } smooth = 0; } } else smooth = 0;
     seen = bad = spent = 0; } }
-  requestAnimationFrame(frame);
+  menu.frame(sNow, 1 + LENGTH, dt); requestAnimationFrame(frame);
+}
+// ---------- the menu, and the way to a part of the film ----------
+type Trip = { to: number; t: number; in: boolean }; let trip: Trip | undefined, rest = 0, moving = 0, hinted = false; const wait = $('#wait'), on = $('#on');
+/** a tall screen shows the wall in two halves: there the vault opens on the first of them */ const leaveFor = (at: number) => { if (!trip) trip = { to: at > 2.9 && at < 3 && asp < 1 ? 2.9 : at, t: 0, in: false }; };
+const menu = new Menu(leaveFor);
+/** The picture goes dark, and comes back somewhere else: the vault in the light of a thunderbolt, the beginning as it began. */
+function travel(raw: number) {
+  const g = trip!, t = g.t += Math.min(raw, .1);
+  if (!g.in) {
+    veil = 1 - ss(0, calm ? .05 : .45, t); if (t < .5 || g.to > 1 && end <= 1) { wait.hidden = t < 1.1; return; }
+    wait.hidden = true; g.in = true; g.t = 0; veil = 0; sNow = goal = g.to; speed = back = rest = 0; ran = false; scrollTo(0, sNow * track); bar = clamp(scrollY / track, 0, 1 + LENGTH); was = Math.min(1, sNow); two!.land(sNow - 1); score?.land(sNow); if (sNow > 1) score?.thunder(); return;
+  }
+  const bolt = g.to > 1 && !calm ? 1.5 * Math.exp(-t * 11) + (t > .19 ? 1.15 * Math.exp(-(t - .19) * 5.5) : 0) : 0; veil = ss(.1, 1.5, t) + bolt * (1 - ss(.9, 1.6, t)); if (t > 1.6) { veil = 1; trip = undefined; }
+}
+/** A quiet sign for whoever takes a slow passage, or a rest, for the end. */
+function hint(raw: number) {
+  if (Math.abs(speed) < .0012) { rest += raw; moving = 0; } else { moving += raw; if (moving > .4) rest = 0; }
+  const show = entered && !trip && !menu.isOpen && !two?.viewer?.isOpen && sNow > .04 && sNow < end - .02 && !running() && (rest > 2.4 || rest === 0 && quietHere(sNow)); if (show !== hinted) on.classList.toggle('show', hinted = show);
 }
 addEventListener('pointermove', e => { ptr.tx = (e.clientX / innerWidth - .5) * 2; ptr.ty = (e.clientY / innerHeight - .5) * 2; }, { passive: true }); addEventListener('resize', () => { size(); track = Math.max(1, maxS() / (1 + LENGTH)); });
 
@@ -270,7 +292,7 @@ let got = 0; const tex = (f: string, linear = true) => tl.loadAsync(A + f).then(
   await R.compileAsync(scene, cam); for (const s of [.05, .3, .5, .9]) draw(s, 1, 0); quiet(() => { shot(1, 0); indoors(1, 0); city.render(R, cam, dir, true); two!.dress(); }); was = 0; // every shader and texture is ready before the curtain rises
   document.documentElement.dataset.ready = '1'; say(''); $('#load').hidden = true; $('#go').hidden = false; gate.loaded(1); gate.start(); if (!still) preload(A);
   if (still && location.search.includes('gate')) { intro = 1; (window as any).__gate = (t: number, pen = 2, go = 0) => { gate.pose(t, pen, go); draw(0, t, .016); }; return; }
-  if (still) { await two.load(TWO); entered = true; intro = 1; gate.pass.enabled = false; $('#gate').remove(); let T = 0; (window as any).__step = (s: number, n: number) => { for (let i = 0; i < n; i++) { T += 1 / 30; if (i < n - 1) two!.viewer.frame(T, 1 / 30, true); else draw(s, T, 1 / 30); } }; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
+  if (still) { (window as any).__menu = menu; await two.load(TWO); entered = true; intro = 1; gate.pass.enabled = false; $('#gate').remove(); let T = 0; (window as any).__step = (s: number, n: number) => { for (let i = 0; i < n; i++) { T += 1 / 30; if (i < n - 1) two!.viewer.frame(T, 1 / 30, true); else draw(s, T, 1 / 30); } }; (window as any).__shot = (s: number, run = 5) => { for (let i = 0; i < run * 12; i++) { T += 1 / 12; shells.update(T, 1 / 12, s < MIDNIGHT ? .55 : 4.2, 1 / city.target.width); } was = s; draw(s, T, 0); }; return; }
   last = performance.now() / 1000; requestAnimationFrame(frame);
 })().catch(e => { console.error(e); say('The scene did not load. Check your connection and reload the page.'); });
 $('#go').addEventListener('click', e => {
@@ -280,5 +302,5 @@ $('#go').addEventListener('click', e => {
 });
 function enter() {
   entered = true; was = 0; sNow = goal = bar = 0; scrollTo(0, 0); pinned = performance.now() / 1000 + 1.1; document.body.classList.remove('locked'); track = Math.max(1, maxS() / (1 + LENGTH)); gate.leave();
-  const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
+  menu.show(); const m = $('#mute'); m.hidden = false; const label = () => m.setAttribute('aria-checked', String(score!.on)); label(); m.onclick = () => { score!.toggle(); label(); };
 }

@@ -12,6 +12,10 @@ Two scenes: the penthouse, from the window to the first clue, and the painting w
 
 They are listed in [src/keepsakes.json](src/keepsakes.json). Put a picture of a certificate in `public/b/keep/`, then set `title`, `from`, `date` and `image` (such as `b/keep/name.webp`) on one of the entries. The first eight hang on the wall, the rest lie in the drawer. An entry without a picture shows an empty certificate that keeps its place.
 
+## Pace and menu
+
+How fast the film may go at each moment is one table in [src/pace.ts](src/pace.ts). The parts in the menu are the lines of `#parts` in [index.html](index.html): a name, and in `data-at` the place in the film where it starts.
+
 ## How it is made
 
 | Part | Made with |

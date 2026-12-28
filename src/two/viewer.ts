@@ -35,7 +35,7 @@ export class Viewer {
     addEventListener('touchmove', e => { if (this.open) e.preventDefault(); }, { passive: false });
     view.addEventListener('pointerdown', e => { this.grab = this.open ? { x: e.clientX, y: e.clientY, id: e.pointerId, far: false, s: this.slide } : null; if (this.grab) view.setPointerCapture(e.pointerId); });
     view.addEventListener('pointermove', e => { const g = this.grab; if (!g || !this.open || g.id !== e.pointerId) return; const d = e.clientX - g.x; if (Math.abs(d) > 8) g.far = true; if (g.far) this.slide = this.edge(g.s - d / this.pitch()); });
-    const drop = (e: PointerEvent) => { const g = this.grab; if (!g || g.id !== e.pointerId) return; const d = e.clientX - g.x; if (g.far && Math.abs(d) > 45) this.go(-Math.sign(d)); if (!g.far && e.type === 'pointercancel') this.grab = null; setTimeout(() => { if (this.grab === g) this.grab = null; }, 0); }; view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
+    const drop = (e: PointerEvent) => { const g = this.grab; if (!g || g.id !== e.pointerId) return; const d = e.clientX - g.x; const down = e.clientY - g.y; if (e.pointerType !== 'mouse' && Math.abs(down) > 90 && Math.abs(down) > Math.abs(d) * 1.4) { g.far = true; this.shut(); } else if (g.far && Math.abs(d) > 45) this.go(-Math.sign(d)); if (!g.far && e.type === 'pointercancel') this.grab = null; setTimeout(() => { if (this.grab === g) this.grab = null; }, 0); }; view.addEventListener('pointerup', drop); view.addEventListener('pointercancel', drop);
   }
   get isOpen() { return this.open; }
   private get n() { return this.kind ? LISTS[this.kind].length : 0; }
@@ -44,8 +44,10 @@ export class Viewer {
   /** Screen width of one place, in dots. */
   private pitch() { return innerWidth * (this.cam.aspect > 1 ? .62 : .9); }
   private under(e: MouseEvent) { if (!this.can) return null; this.hit.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / ($('#view').clientHeight || innerHeight) * 2); this.ray.setFromCamera(this.hit, this.cam); const d = this.ray.intersectObjects(this.targets, false)[0]?.object.userData as Piece | { drawer: true } | undefined; return d && 'drawer' in d && LISTS.certificates.length < 9 ? null : d ?? null; }
-  /** A click beside the piece: left and right go on, anywhere far above or below puts it back. */
-  private aside(e: MouseEvent) { const x = e.clientX / innerWidth, w = this.cam.aspect > 1 ? .27 : .10; if (x < w) this.go(-1); else if (x > 1 - w) this.go(1); else if (e.clientY / innerHeight < .08) this.shut(); }
+  /** A click beside the piece: left and right go on, anywhere above or below puts it back. */
+  private aside(e: MouseEvent) { const x = e.clientX / innerWidth, w = this.cam.aspect > 1 ? .15 : .06; if (this.outside(e)) this.shut(); else if (x < w) this.go(-1); else if (x > 1 - w) this.go(1); else if (this.outside(e)) this.shut(); }
+  private corner = ''; private room = [0, 1];
+  private outside(e: MouseEvent) { const y = e.clientY / ($('#view').clientHeight || innerHeight); return y < this.room[0] || y > this.room[1]; }
   take(p: Piece | { drawer: true }) {
     if (this.open || !this.can) return; const d = 'drawer' in p; this.clear(); this.kind = d ? 'certificates' : p.kind; this.i = d ? 8 : p.i; this.slide = this.i; this.hang = d ? undefined : p; this.open = true; this.spin = 0; this.near = 0; this.hold(this.i); document.documentElement.style.overflow = 'hidden'; this.ui.hidden = false; $('#view').style.cursor = 'grab'; this.say(); this.onSound?.(d ? 'drawer' : 'take'); document.body.classList.add('held'); $('#shut').focus({ preventScroll: true, focusVisible: !!this.back } as FocusOptions);
   }
@@ -59,13 +61,22 @@ export class Viewer {
   /** One of each kind, so their programs are built before anyone clicks. */
   warm() { const g = new THREE.Group(); for (const k of ['certificates', 'trophies', 'medals'] as Kind[]) { this.kind = k; this.hold(0); const h = this.held.get(0)!; g.add(h.o); this.held.delete(0); } this.kind = null; g.add(this.dark.clone()); this.warmed = g; return g; } private warmed?: THREE.Object3D; cool() { this.warmed?.traverse(o => o.userData.free?.()); this.warmed = undefined; }
 
+  private away(T: number, wide: boolean, h: number, w: number, room: number) { return Math.max(h / 2 / (T * room), w / 2 / (T * this.cam.aspect * (wide ? .62 : .90))); }
+  /** Put the close button on the upper right corner of what is held. */
+  private seat() {
+    const { cam } = this, [w, h] = SIZE[this.kind!], T = Math.tan(cam.fov * Math.PI / 360), wide = cam.aspect > 1, d = this.away(T, wide, h, w, phone && wide ? .70 : wide ? .76 : .62), H = $('#view').clientHeight || innerHeight, mid = wide ? .05 : .06, up = .5 - (mid + h / 2 / (T * d)) / 2, low = .5 - (mid - h / 2 / (T * d)) / 2, side = .5 + Math.max(w, .34) / 2 / (T * cam.aspect * d) / 2;
+    this.room = [up - .01, low + .01]; const at = `${Math.max(16, Math.round(innerWidth * (1 - side)))}px ${Math.round(up * H)}px`; if (at === this.corner) return; this.corner = at; const [x, y] = at.split(' '); this.ui.style.setProperty('--x', x); this.ui.style.setProperty('--y', y);
+  }
+
   frame(_t: number, dt: number, can: boolean) {
     this.can = can; $('#pieces').hidden = !can || this.open; if (!can && this.open) this.shut(); const go = (a: number, b: number, r: number) => a + (b - a) * (1 - Math.exp(-dt * r)); this.near = clamp(this.near + (this.open ? 1 : -1) * dt / (calm ? .01 : .75)); const fromDrawer = this.kind === 'certificates' && (this.i > 7 || !this.hang); this.drawer = go(this.drawer, fromDrawer && (this.open || this.near > .35) ? 1 : 0, 6); if (this.drawer < .002) this.drawer = 0;
     const e = this.near * this.near * (3 - 2 * this.near), U = (this.dark.material as THREE.ShaderMaterial).uniforms; U.k.value = e; this.dark.visible = e > .002; if (!this.kind) return; if (!this.open && this.near <= 0) { this.clear(); this.kind = null; return; }
     if (this.open) { if (!this.grab?.far) this.slide = calm ? this.i : go(this.slide, this.i, 7.5); this.spin += dt * (calm ? 0 : .35); const c = Math.round(this.slide); for (const j of [c, this.i, this.i + 1, this.i - 1]) this.hold(j); for (const j of [...this.held.keys()]) if (Math.abs(j - this.i) > 2 && Math.abs(j - this.slide) > 1.5) this.let(j); } else for (const j of [...this.held.keys()]) if (j !== this.i) this.let(j);
+    // the way out hangs on the corner of the piece itself
+    this.seat();
     // the piece that is held is not on the wall at the same time
     for (const p of this.vault.pieces) p.group.visible = !(p.kind === this.kind && p.i === this.i && this.hang === p) && !(p.kind === this.kind && this.hang === p);
-    const { cam } = this, [w, h] = SIZE[this.kind], T = Math.tan(cam.fov * Math.PI / 360), wide = cam.aspect > 1, room = phone && wide ? .70 : wide ? .76 : .62, d = Math.max(h / 2 / (T * room), w / 2 / (T * cam.aspect * (wide ? .62 : .90))), q = cam.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2)), across = 2 * T * cam.aspect * d * (wide ? .62 : 1.02);
+    const { cam } = this, [w, h] = SIZE[this.kind], T = Math.tan(cam.fov * Math.PI / 360), wide = cam.aspect > 1, room = phone && wide ? .70 : wide ? .76 : .62, d = this.away(T, wide, h, w, room), q = cam.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), Math.PI / 2)), across = 2 * T * cam.aspect * d * (wide ? .62 : 1.02);
     for (const p of this.held.values()) {
       const x = p.i - this.slide, at = new V3(x * across, d * T * (wide ? .05 : .06), -d - Math.abs(x) * d * .22), turn = this.kind === 'certificates' ? -x * .32 : (p.i === this.i ? Math.sin(this.spin) * .75 : 0) - x * .4, r = q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), turn)); at.applyMatrix4(cam.matrixWorld);
       const s = new V3(1, 1, 1); if (e < 1 && p.i === this.i) { const a = new V3(), b = new THREE.Quaternion(), c = new V3(1, 1, 1); if (this.hang) { this.hang.home.decompose(a, b, c); if (this.kind !== 'certificates') a.y += this.hang.height / 2; } else { a.set(7.95, 1.25, 4.75); b.setFromAxisAngle(new V3(0, 0, 1), -Math.PI / 2 * .9); } at.lerpVectors(a, at, e); at.y += Math.sin(e * Math.PI) * .03; r.copy(b.slerp(r, e)); s.lerpVectors(c, s, e); }
