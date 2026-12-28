@@ -1,0 +1,27 @@
+{
+  "certificates": [
+    {"title": "Certificate 1", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 2", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 3", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 4", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 5", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 6", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 7", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 8", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 9", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 10", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 11", "from": "", "date": "", "image": ""},
+    {"title": "Certificate 12", "from": "", "date": "", "image": ""}
+  ],
+  "trophies": [
+    {"title": "Trophy 1", "from": "", "date": ""},
+    {"title": "Trophy 2", "from": "", "date": ""},
+    {"title": "Trophy 3", "from": "", "date": ""}
+  ],
+  "medals": [
+    {"title": "Medal 1", "from": "", "date": ""},
+    {"title": "Medal 2", "from": "", "date": ""},
+    {"title": "Medal 3", "from": "", "date": ""},
+    {"title": "Medal 4", "from": "", "date": ""}
+  ]
+}

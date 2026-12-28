@@ -14,13 +14,13 @@ const CARDS: Record<'decanter' | 'tumbler0' | 'tumbler1', Card> = {
   tumbler1: { at: [7.54, TOP, 3.32], w: .115, h: .118, low: .018, uv: [.72636, .63101, .99818, 1] },
 };
 export class Still {
-  group = new THREE.Group(); private cards: THREE.Mesh[] = [];
+  group = new THREE.Group(); private cards: THREE.Mesh[] = []; /** the closed box, which scene 2 replaces with one that opens */ box: THREE.Object3D[] = [];
   /** @param k how bright the picture lamp is; @param sky light from the fireworks */
   constructor(sheet: THREE.Texture, box: THREE.Texture, table: THREE.Texture, private k: { value: number }, private sky: { value: THREE.Vector3 }) {
     this.card(CARDS.decanter, sheet); this.card(CARDS.tumbler0, sheet); this.card(CARDS.tumbler1, sheet); this.card({ ...CARDS.tumbler0, at: [3.70, .5105, 3.80] }, sheet, 1.5, .42);
     const top = new THREE.BoxGeometry(.44, .05, 3.0); top.translate(7.58, TOP - .0265 + .0008, 4.75); this.cast(top, table, [7.58, .66, 4.55], 46, 2600 / 520);
     const lower = new RoundedBoxGeometry(.20, .068, .28, 4, .007), lid = new RoundedBoxGeometry(.204, .036, .284, 4, .011), gap = new THREE.BoxGeometry(.192, .012, .272), clasp = new THREE.BoxGeometry(.012, .046, .034);
-    lower.translate(7.58, TOP + .038, 5.55); lid.translate(7.58, TOP + .092, 5.55); gap.translate(7.58, TOP + .0735, 5.55); clasp.translate(7.4785, TOP + .078, 5.55); for (const g of [lower, lid, gap, clasp]) this.cast(g, box, [7.58, .70, 5.55], 6.4, 900 / 560);
+    lower.translate(7.58, TOP + .038, 5.55); lid.translate(7.58, TOP + .092, 5.55); gap.translate(7.58, TOP + .0735, 5.55); clasp.translate(7.4785, TOP + .078, 5.55); const n = this.group.children.length; for (const g of [lower, lid, gap, clasp]) this.cast(g, box, [7.58, .70, 5.55], 6.4, 900 / 560); this.box = this.group.children.slice(n);
   }
   private card(c: Card, t: THREE.Texture, dim = 1, body = 1) {
     const g = new THREE.PlaneGeometry(c.w, c.h); g.translate(0, c.h / 2 - c.low, 0); const [a, b, d, e] = c.uv, uv = g.attributes.uv; for (let i = 0; i < 4; i++) uv.setXY(i, a + (d - a) * uv.getX(i), b + (e - b) * uv.getY(i));

@@ -1,12 +1,30 @@
 @import '@fontsource-variable/archivo/wdth.css';
+@import '@fontsource/old-standard-tt/latin-400.css';
+@import '@fontsource/old-standard-tt/latin-700.css';
+@import '@fontsource/playfair-display/latin-700.css';
+@import '@fontsource/cinzel/latin-500.css';
 *{box-sizing:border-box;margin:0}
 html{background:#000;color:#e9e6e0;font-family:'Archivo Variable',Arial,sans-serif;-webkit-tap-highlight-color:transparent;scrollbar-width:none}
 html::-webkit-scrollbar{display:none}
 body.locked{overflow:hidden}
 #view{position:fixed;inset:0;width:100vw;height:100lvh;display:block;touch-action:pan-y}
-#track{height:760vh}
+#track{height:2410vh}
 #bars{position:fixed;inset:0;pointer-events:none;z-index:2;border:solid #000;border-width:clamp(0px,calc((100vh - 100vw/2.2)/2),11vh) 0}
-.line{position:fixed;z-index:3;left:50%;bottom:max(3.2vh,min(4.6vh,calc((100vh - 100vw/2.2)/4 - .7em)));transform:translateX(-50%);width:min(92vw,60ch);text-align:center;font-size:clamp(15px,1.25vw,20px);line-height:1.35;text-wrap:balance;letter-spacing:.01em;opacity:0;pointer-events:none;text-shadow:0 0 14px #000,0 0 4px #000}
+.line{--glow:255,190,110;--ink:#f3e3c0,#cdb282 55%,#8d7448;position:fixed;z-index:3;left:50%;bottom:calc(var(--bar,11vh)/2);transform:translate(-50%,50%);width:min(94vw,46em);text-align:center;font:500 clamp(15px,1.46vw,26px)/1.34 Cinzel,'Old Standard TT',serif;text-wrap:balance;letter-spacing:.1em;opacity:0;visibility:hidden;pointer-events:none}
+.line::before{content:'';position:absolute;inset:-1.1em -4em;background:radial-gradient(closest-side,rgba(var(--glow),.075),transparent)}
+.text{display:block;filter:drop-shadow(0 0 7px rgba(var(--glow),.34)) drop-shadow(0 0 1px rgba(var(--glow),.3));-webkit-mask-image:var(--grain);mask-image:var(--grain)}
+.text span{display:inline-block;background:linear-gradient(var(--ink));-webkit-background-clip:text;background-clip:text;color:transparent;opacity:var(--o,1)}
+.line.write{will-change:opacity}.line.write .text span{animation:write 1.15s ease-out both}
+@keyframes write{0%{opacity:0;filter:blur(3px)}36%{opacity:var(--o,1);filter:blur(0) brightness(1.45)}100%{opacity:var(--o,1);filter:none}}
+.line i{position:absolute;width:5px;height:5px;margin:-3px 0 0 -2px;border-radius:50%;background:radial-gradient(#fff3cf,#e6c07a 60%,#8a6630);box-shadow:0 0 16px 4px #ffd58a77}
+.line b{position:absolute;right:3px;top:2px;width:230px;height:1px;transform-origin:100% 50%;background:linear-gradient(90deg,transparent,rgba(var(--glow),.55))}
+.line[data-light=sea]{--glow:70,170,220;--ink:#e2f1f4,#9fc3cf 55%,#5f8794}
+.line[data-light=lamp]{--glow:255,150,70;--ink:#f2ddbd,#c9a273 55%,#875f38}
+.low .line{bottom:max(3.2vh,10px);transform:translateX(-50%)}
+.low .line::before{left:50%;right:auto;width:100vw;margin-left:-50vw;top:-3.2em;bottom:calc(-1*max(3.2vh,10px));background:linear-gradient(#0000,#0000004d 26%,#000000a8 52%,#000000d9 80%,#000000f0)}
+.low .text{filter:drop-shadow(0 0 1px #000c) drop-shadow(0 0 5px #000c);-webkit-mask-image:none;mask-image:none}.low .text span{--o:1!important}
+.low .line{--ink:#fff3d9,#ecd3a2 60%,#c9a96c}.low .line[data-light=sea]{--ink:#f6fcfd,#d6ebf0 60%,#a9cad4}.low .line[data-light=lamp]{--ink:#fdeed6,#e6c396 60%,#c2976a}
+@media (max-aspect-ratio:1/1){.line{letter-spacing:.06em}.line br{display:none}}
 #gate{position:fixed;inset:0;z-index:5;overflow:hidden;--px:0;--ease:cubic-bezier(.76,0,.18,1)}
 #gate.off{pointer-events:none}
 .title{position:absolute;inset:0;padding:0 4.2vw;display:flex;flex-direction:column;justify-content:center}
@@ -43,3 +61,37 @@ button:focus-visible{outline:2px solid #fff;outline-offset:3px}
 #go{gap:12px;align-items:center;flex-wrap:nowrap}#go button{flex:none;white-space:nowrap;font-weight:500;padding:0 24px;min-height:50px;background:none;border:0;border-radius:25px;color:#0a0c10;transition:transform .25s var(--ease)}#go .plain{color:#e9edf4;text-shadow:0 1px 6px #0009}#go .plain:hover{color:#fff}#go button:active{transform:scale(.97)}
 @media (max-aspect-ratio:1/1){#go button{flex:1 1 auto;padding:0 12px}}
 @media (max-height:460px){#go button{padding:0 16px;min-height:44px;border-radius:22px;font-size:14px}}
+/* scene 2: a piece held close. The same dark glass as the opening */
+#near[hidden],#pieces[hidden]{display:none}
+#near button{position:fixed;z-index:4;width:56px;height:56px;min-height:0;padding:0;display:grid;place-items:center;border-radius:50%;border:0;color:#e9edf4;background:linear-gradient(160deg,#ffffff24,#ffffff08 45%,#ffffff14),#0a0c11a8;box-shadow:inset 0 0 0 1px #ffffff2e,inset 0 1px 0 #ffffff38,0 10px 30px #0008;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:background .25s,opacity .3s,transform .2s var(--ease,ease);animation:arrive .5s .25s both}
+#near button:hover{color:#fff;background:linear-gradient(160deg,#ffffff3a,#ffffff14 45%,#ffffff26),#0a0c11a8}#near button:active{transform:scale(.94)}#near button:disabled{opacity:.28;cursor:default}
+#near svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#prev{left:max(3.2vw,20px);top:calc(50% - 28px)}#next{right:max(3.2vw,20px);top:calc(50% - 28px)}#shut{right:max(3.2vw,20px);bottom:max(4.4vh,20px)}
+#tag{position:fixed;z-index:4;left:50%;bottom:max(4.4vh,20px);transform:translateX(-50%);width:min(64vw,52ch);text-align:center;line-height:1.4;font-size:15px;color:#b9bdc6;text-shadow:0 0 12px #000;animation:arrive .5s .25s both}
+#what{display:block;font-size:clamp(18px,1.5vw,24px);font-weight:480;color:#eef1f6}#count{font-variant-numeric:tabular-nums;margin-left:.9em}.held .line{visibility:hidden!important}
+#pieces button{position:fixed;left:50%;top:14px;z-index:6;transform:translateX(-50%);opacity:0;pointer-events:none;border-radius:23px;background:#14161a;color:#e9edf4;border-color:#ffffff38}#pieces button:focus-visible{opacity:1;pointer-events:auto}
+@media (max-aspect-ratio:1/1){#prev,#next{top:auto;bottom:max(13vh,96px)}#prev{left:calc(50% - 74px)}#next{right:calc(50% - 74px)}#shut{right:16px;bottom:auto;top:max(64px,9vh)}#tag{width:88vw;bottom:max(4vh,18px)}}
+@media (max-height:460px){#near button{width:46px;height:46px}#tag{bottom:8px;font-size:12px}#what{font-size:15px}#shut{bottom:10px}}
+#view.pull{cursor:grab}#view.pull:active{cursor:grabbing}
+/* the way out of a held piece: on its own corner, in words */
+#near #shut{right:var(--x,20px);bottom:auto;top:max(10px,calc(var(--y,70px) - 54px));width:auto;height:44px;padding:0 14px 0 20px;display:flex;align-items:center;gap:9px;border-radius:22px;font-size:15px;font-weight:450;text-shadow:0 0 8px #000a}#near #shut svg{width:18px;height:18px}
+/* the menu: the twin of the sound switch, on the other side */
+#menu{position:fixed;z-index:3;left:max(26px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));animation:arrive 1.2s 1.2s var(--ease) both;--ease:cubic-bezier(.76,0,.18,1)}#menu[hidden],#wait[hidden]{display:none}
+#menu::before{content:'';position:fixed;left:0;top:0;width:min(760px,150vw);height:560px;pointer-events:none;background:radial-gradient(ellipse 100% 100% at 0 0,#000000e6,#000000b3 38%,transparent 74%);opacity:0;transition:opacity .6s}#menu.down::before{opacity:1}
+#menu button{position:relative;min-height:48px;background:none;border:0;padding:0;color:#e9edf4;text-align:left;letter-spacing:.01em;text-shadow:0 0 10px #000a}
+#open{height:48px;padding:0 10px 0 62px!important;font-size:15px;font-weight:420}#menu.down .word b:first-child{transform:translateY(-110%)}#menu:not(.down) .word b:last-child{transform:translateY(110%)}
+#chain{position:absolute;left:0;top:24px;width:1px;height:1px;overflow:visible;pointer-events:none;fill:none;stroke-linecap:round}#chain .thread,#chain .arms{stroke:#c9d2e0;stroke-width:1.2;transition:stroke .4s}#menu:hover .thread{stroke:#fff}
+.fob>*{stroke:#e6c07a;stroke-width:1.3}.fob .case{fill:#120d06;stroke-width:2.2}.fob .rim{stroke:#8a6630;stroke-width:.7}.fob .marks{stroke:#f0d9a4;stroke-width:.9}.fob .hands{stroke:#fff0c8;stroke-width:1.2}
+#parts{position:absolute;left:0;top:24px;width:230px;height:186px;list-style:none;padding:0;visibility:hidden;opacity:0;touch-action:none;transition:opacity .25s,visibility 0s .25s}#menu.down #parts{visibility:visible;opacity:1;transition:opacity .7s .9s}
+#parts button{position:absolute;left:44px;top:0;min-height:44px;font-size:25px;line-height:44px;font-weight:430;font-stretch:104%;color:#e4e8ef;padding-right:24px;white-space:nowrap;transform-origin:0 50%;transition:color .2s}#parts button:hover,#parts [aria-current]{color:#fff}
+#menu button:focus-visible{outline:1px solid #fff;outline-offset:2px}
+/* a light running down a thread: the film goes on */
+#on{position:fixed;z-index:3;right:max(30px,env(safe-area-inset-right));bottom:max(16px,calc((100vh - 100vw/2.2)/4 - 21px));bottom:max(16px,min(calc(5.5vh - 21px),calc((100vh - 100vw/2.2)/4 - 21px)));height:42px;display:flex;align-items:center;gap:14px;font-size:15px;font-weight:420;letter-spacing:.01em;color:#d3d8e1;text-shadow:0 0 10px #000;pointer-events:none;opacity:0;transition:opacity .7s}#on.show{opacity:1}
+#on i{position:relative;width:1.2px;height:42px;background:linear-gradient(#c9d2e000,#c9d2e0 30%,#c9d2e0 70%,#c9d2e000)}#on i::after{content:'';position:absolute;left:-2.4px;top:0;width:6px;height:6px;border-radius:50%;background:radial-gradient(#fff3cf,#e6c07a 60%,#8a6630);box-shadow:0 0 12px 2px #ffd58a66;opacity:0}#on.show i::after{animation:run 2.6s cubic-bezier(.5,0,.4,1) infinite}
+@keyframes run{0%{transform:none;opacity:0}22%{opacity:1}78%{opacity:1}100%{transform:translateY(36px);opacity:0}}
+#wait{position:fixed;z-index:3;left:0;right:0;top:calc(50% - .7em);text-align:center;font-size:17px;color:#d3d8e1;animation:arrive .6s both}
+@media (max-width:600px),(max-height:460px){#menu{left:max(16px,env(safe-area-inset-left));top:max(8px,env(safe-area-inset-top))}#open{height:44px}#menu button{min-height:44px}#chain{top:22px}#parts{top:22px;height:168px}#parts button{font-size:21px}}
+@media (max-aspect-ratio:1/1){#on{right:20px;bottom:calc(11vh + 14px)}}
+@media (max-height:460px){#on{bottom:8px;height:30px;font-size:13px}#on i{height:30px}@keyframes run{100%{transform:translateY(24px);opacity:0}}}
+@media (prefers-reduced-motion:reduce){#menu,#wait{animation:none}#on.show i::after{animation:none;opacity:1;top:18px}}
+.held #menu{visibility:hidden}
